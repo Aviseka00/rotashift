@@ -1404,6 +1404,8 @@ async function refreshTable() {
   }
   if (cardsPre) cardsPre.innerHTML = loadingSpinnerHTML("Loading roster…");
 
+  // Independent queries should share one network round trip on mobile connections.
+  const summaryReady = refreshManpowerSummary();
   let data;
   try {
     data = await api(`/api/shifts/table?${params}`);
@@ -1413,7 +1415,7 @@ async function refreshTable() {
       tbodyPre.innerHTML = `<tr><td colspan="500" class="matrix-loading-cell"><p class="error">${escapeHtml(e.message || String(e))}</p></td></tr>`;
     }
     if (cardsPre) cardsPre.innerHTML = "";
-    await refreshManpowerSummary();
+    await summaryReady;
     return;
   }
   if (data.shift_legend && typeof data.shift_legend === "object") {
@@ -1493,7 +1495,7 @@ async function refreshTable() {
     tbody.appendChild(tr);
   });
   buildMatrixMobileCards(data);
-  await refreshManpowerSummary();
+  await summaryReady;
 }
 
 function managerDeptRequestsUrl(kind) {
@@ -3864,12 +3866,19 @@ function stopKanbanActivityPolling() {
 }
 
 function activateDashTab(dashId, tabId) {
+  // Employee request tools live beside the roster; use the same entry point as Quick actions.
+  if (dashId === "employee" && tabId === "requests") {
+    openEmployeeApply("leave");
+    return;
+  }
   if (tabId === "tasks" && !IS_PROJECT_WORKSPACE) {
     window.open("/app?view=work", "rotashift-project-workspace");
     return;
   }
   document.querySelectorAll(`[data-dash="${dashId}"].dash-tab`).forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === tabId);
+    if (b.dataset.tab === tabId) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   });
   document.querySelectorAll(`[data-dash="${dashId}"].dash-pane`).forEach((p) => {
     show(p, p.dataset.tab === tabId);
@@ -3955,12 +3964,12 @@ function applyRoleVisibility() {
   show(mgrShiftsPane, false);
   const empNav = document.querySelector(".emp-dash-nav");
   if (empNav) {
-    empNav.hidden = role === "employee";
-    empNav.setAttribute("aria-hidden", role === "employee" ? "true" : "false");
+    empNav.hidden = false;
+    empNav.removeAttribute("aria-hidden");
   }
   const empApplyTab = document.querySelector('.dash-tab[data-dash="employee"][data-tab="requests"]');
   const empApplyPane = document.querySelector('.dash-pane[data-dash="employee"][data-tab="requests"]');
-  show(empApplyTab, false);
+  show(empApplyTab, role === "employee");
   show(empApplyPane, false);
   updateTasksBoardUiForRole();
   updateInfoValleyUiForRole();
@@ -4025,6 +4034,7 @@ async function bootAuthenticated() {
   show($("change-password-btn"), true);
   show($("meet-call-btn"), true);
   show($("assistant-fab"), true);
+  restoreAssistantPosition();
   $("user-slot").innerHTML = `<span class="badge ${me.role}">${me.role}</span> <strong>${escapeHtml(
     me.full_name,
   )}</strong> · ${escapeHtml(me.employee_id)} · ${escapeHtml(me.department_name || "")}`;
@@ -4086,6 +4096,7 @@ async function bootAuthenticated() {
     }
   }
 
+  setDefaultTableRange();
   applyRoleVisibility();
   startKanbanActivityPolling();
 
@@ -4099,7 +4110,6 @@ async function bootAuthenticated() {
   if (state.user.role === "manager" && $("mgr-roster-hint")) {
     $("mgr-roster-hint").textContent = `Everyone registered under your department (${escapeHtml(me.department_name || "")}).`;
   }
-  setDefaultTableRange();
   // The active tab loads its own data. Avoid downloading the roster and balance
   // a second time during login (and avoid loading a hidden roster for managers).
 
@@ -5733,7 +5743,107 @@ async function askRotaAssistant(message) {
   }
 }
 
-$("assistant-fab")?.addEventListener("click", () => setAssistantOpen($("assistant-drawer")?.classList.contains("hidden")));
+// Store a relative position per user on this device so rotation keeps the button reachable.
+function assistantPositionKey() {
+  return `rs_assistant_position_${state.user?.employee_id || "default"}`;
+}
+
+function assistantPositionBounds() {
+  const button = $("assistant-fab");
+  const viewport = window.visualViewport;
+  const left = (viewport?.offsetLeft || 0) + 12;
+  const top = (viewport?.offsetTop || 0) + 12;
+  return {
+    left, top,
+    right: Math.max(left, left + (viewport?.width || window.innerWidth) - 24 - button.offsetWidth),
+    bottom: Math.max(top, top + (viewport?.height || window.innerHeight) - 24 - button.offsetHeight),
+  };
+}
+
+function placeAssistantButton(x, y) {
+  const button = $("assistant-fab");
+  const bounds = assistantPositionBounds();
+  const left = Math.min(bounds.right, Math.max(bounds.left, x));
+  const top = Math.min(bounds.bottom, Math.max(bounds.top, y));
+  Object.assign(button.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto" });
+  return {
+    x: (left - bounds.left) / (bounds.right - bounds.left || 1),
+    y: (top - bounds.top) / (bounds.bottom - bounds.top || 1),
+  };
+}
+
+function restoreAssistantPosition() {
+  const button = $("assistant-fab");
+  if (!button || button.classList.contains("hidden")) return;
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(assistantPositionKey())); } catch { /* Storage may be unavailable. */ }
+  if (!saved || !Number.isFinite(saved.x) || !Number.isFinite(saved.y)) {
+    for (const name of ["left", "top", "right", "bottom"]) button.style.removeProperty(name);
+    return;
+  }
+  const bounds = assistantPositionBounds();
+  placeAssistantButton(bounds.left + saved.x * (bounds.right - bounds.left), bounds.top + saved.y * (bounds.bottom - bounds.top));
+}
+
+function saveAssistantPosition(position) {
+  try { localStorage.setItem(assistantPositionKey(), JSON.stringify(position)); } catch { /* Dragging still works without persistence. */ }
+}
+
+(() => {
+  const button = $("assistant-fab");
+  if (!button) return;
+  let drag = null;
+  let suppressClickUntil = 0;
+  button.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const rect = button.getBoundingClientRect();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
+    button.setPointerCapture(event.pointerId);
+  });
+  button.addEventListener("pointermove", (event) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    button.classList.add("is-dragging");
+    drag.position = placeAssistantButton(drag.left + dx, drag.top + dy);
+  });
+  const finishDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (drag.moved) {
+      suppressClickUntil = performance.now() + 500;
+      saveAssistantPosition(drag.position);
+    }
+    drag = null;
+    button.classList.remove("is-dragging");
+    if (button.hasPointerCapture(event.pointerId)) button.releasePointerCapture(event.pointerId);
+  };
+  button.addEventListener("pointerup", finishDrag);
+  button.addEventListener("pointercancel", finishDrag);
+  button.addEventListener("lostpointercapture", finishDrag);
+  button.addEventListener("click", (event) => {
+    if (event.detail !== 0 && performance.now() < suppressClickUntil) return;
+    setAssistantOpen($("assistant-drawer")?.classList.contains("hidden"));
+  });
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Home") {
+      event.preventDefault();
+      try { localStorage.removeItem(assistantPositionKey()); } catch { /* Optional preference. */ }
+      restoreAssistantPosition();
+      return;
+    }
+    const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!directions[event.key]) return;
+    event.preventDefault();
+    const [dx, dy] = directions[event.key];
+    const rect = button.getBoundingClientRect();
+    const step = event.shiftKey ? 48 : 16;
+    saveAssistantPosition(placeAssistantButton(rect.left + dx * step, rect.top + dy * step));
+  });
+  window.addEventListener("resize", restoreAssistantPosition);
+  window.visualViewport?.addEventListener("resize", restoreAssistantPosition);
+})();
 $("assistant-close")?.addEventListener("click", () => setAssistantOpen(false));
 $("assistant-form")?.addEventListener("submit", (event) => {
   event.preventDefault();

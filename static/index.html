@@ -3,28 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#48426d" />
+    <meta name="theme-color" content="#f5f7fb" />
     <!-- Weekday theme: Mon=A … Sun=G. One synchronous assignment; no timers or listeners. -->
     <script>
       (function () {
         var keys = ["a", "b", "c", "d", "e", "f", "g"];
-        var themeColors = ["#2563eb", "#9333ea", "#0d9488", "#ea580c", "#16a34a", "#ca8a04", "#4f46e5"];
         var d = new Date().getDay();
         var i = d ? d - 1 : 6;
         document.documentElement.setAttribute("data-weekday-theme", keys[i]);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", themeColors[i]);
+        if (meta) meta.setAttribute("content", "#f5f7fb");
       })();
     </script>
     <meta name="description" content="RotaShift — department calendars, shifts, leave and approvals." />
     <title>RotaShift</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/styles.css?v=90" />
+    <link rel="stylesheet" href="/static/styles.css?v=101" />
+    <link rel="stylesheet" href="/static/workspace.css?v=101" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to workspace</a>
     <header class="topbar">
-      <div class="brand">RotaShift</div>
+      <div class="brand">RotaShift <span class="brand-caption">Team workspace</span></div>
       <div id="user-slot" class="hint"></div>
       <div class="topbar-actions">
         <div class="notify-wrap hidden" id="notify-wrap">
@@ -46,20 +47,28 @@
       </div>
     </header>
 
-    <main class="shell">
+    <main class="shell" id="main-content" tabindex="-1">
       <div id="install-slot"></div>
 
       <section id="auth-section" class="auth-card">
         <div class="auth-welcome" aria-labelledby="auth-title">
           <div class="auth-welcome-content">
-            <span class="eyebrow">Your team, in sync</span>
-            <h1 id="auth-title">Shift planning without the guesswork.</h1>
-            <p>See your rota, request time off, and keep approvals moving—all in one simple workspace.</p>
+            <span class="eyebrow">A little clarity. Every day.</span>
+            <h1 id="auth-title">Good shifts.<br />Better teamwork.</h1>
+            <p>Your schedule, time off, and team updates. A calmer way to keep the working day in sync.</p>
             <ul class="auth-benefits" aria-label="RotaShift features">
               <li><span aria-hidden="true">✓</span><div><strong>One clear schedule</strong><small>Check shifts and team coverage at a glance.</small></div></li>
               <li><span aria-hidden="true">✓</span><div><strong>Simple requests</strong><small>Submit leave or shift changes in a few steps.</small></div></li>
               <li><span aria-hidden="true">✓</span><div><strong>Faster decisions</strong><small>Managers can review and track approvals easily.</small></div></li>
             </ul>
+            <div class="auth-preview" role="img" aria-label="Illustration of a team rota with morning, evening and week-off shifts">
+              <div class="auth-preview-head"><strong>A week in balance</strong><span>Sample rota</span></div>
+              <div class="auth-preview-grid" aria-hidden="true">
+                <span class="preview-person">Team</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span>
+                <span class="preview-person">Morning team</span><span class="preview-shift">A</span><span class="preview-shift">A</span><span class="preview-shift off">WO</span><span class="preview-shift">A</span><span class="preview-shift">A</span>
+                <span class="preview-person">Evening team</span><span class="preview-shift alt">B</span><span class="preview-shift off">WO</span><span class="preview-shift alt">B</span><span class="preview-shift alt">B</span><span class="preview-shift alt">B</span>
+              </div>
+            </div>
           </div>
           <p class="auth-help">Need access? Submit your employee details, then sign in after an administrator approves your request.</p>
         </div>
@@ -165,7 +174,7 @@
         <div id="dash-employee" class="dash-shell hidden">
           <div class="emp-action-bar" id="emp-action-bar">
             <div class="emp-action-bar-copy">
-              <span class="emp-action-bar-kicker">Your dash</span>
+              <span class="emp-action-bar-kicker">Your workspace</span>
               <strong id="emp-action-bar-label">Roster</strong>
             </div>
             <button type="button" id="emp-co-chip" class="emp-co-chip hidden" title="Your earned and applied comp-off">0 CO</button>
@@ -180,6 +189,7 @@
                 aria-controls="emp-more-menu"
               >
                 <span class="emp-more-dots" aria-hidden="true"></span>
+                <span class="emp-more-label">Quick actions</span>
               </button>
               <div id="emp-more-menu" class="emp-more-menu hidden" role="menu" aria-label="Employee actions">
                 <button type="button" role="menuitem" data-emp-menu="leave">Apply leave</button>
@@ -198,10 +208,10 @@
               </div>
             </div>
           </div>
-          <nav class="dash-nav emp-dash-nav" hidden aria-hidden="true">
+          <nav class="dash-nav emp-dash-nav" aria-label="Employee workspace">
             <button type="button" class="dash-tab" data-dash="employee" data-tab="today">Today</button>
             <button type="button" class="dash-tab active" data-dash="employee" data-tab="schedule">My shifts</button>
-            <button type="button" class="dash-tab" data-dash="employee" data-tab="requests">Apply</button>
+            <button type="button" class="dash-tab" data-dash="employee" data-tab="requests">Time off &amp; requests</button>
             <button type="button" class="dash-tab" data-dash="employee" data-tab="infovalley">Info-valley</button>
             <button type="button" class="dash-tab" data-dash="employee" data-tab="tasks">Project / Work updates ↗</button>
           </nav>
@@ -1229,9 +1239,12 @@ Aviseka Acharya	80100173	G	G	G	WO</pre>
       </div>
     </main>
 
-    <button type="button" id="assistant-fab" class="assistant-fab hidden" aria-controls="assistant-drawer" aria-expanded="false">
+    <footer class="app-copyright">© Rota_Team ∞ @2026</footer>
+
+    <button type="button" id="assistant-fab" class="assistant-fab hidden" aria-controls="assistant-drawer" aria-expanded="false" aria-describedby="assistant-position-help" title="Tap to chat. Drag to move.">
       <span class="assistant-fab-mark" aria-hidden="true">✦</span><span>Ask Rota</span>
     </button>
+    <span id="assistant-position-help" class="sr-only">Drag to move the chatbot button. You can also focus it and use the arrow keys to move it, or Home to reset its position.</span>
     <aside id="assistant-drawer" class="assistant-drawer hidden" aria-label="RotaShift assistant">
       <header class="assistant-head">
         <div><span class="assistant-kicker">ASK ROTA</span><h2>Ask Rota</h2><p>Roster answers instantly. Other questions race Groq and Gemini.</p></div>
@@ -1253,7 +1266,7 @@ Aviseka Acharya	80100173	G	G	G	WO</pre>
       <p class="assistant-privacy">Teammate shifts search everyone in RotaShift. Other questions race Groq and Gemini.</p>
     </aside>
 
-    <script src="/static/app.js?v=90"></script>
+    <script src="/static/app.js?v=101"></script>
     <script>
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
