@@ -80,6 +80,14 @@ async def ensure_indexes_and_seed():
         db.projects.create_index([("department_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)]),
         db.activities.create_index([("department_id", ASCENDING), ("activity_date", DESCENDING), ("created_at", DESCENDING)]),
         db.activity_uploads.create_index([("department_id", ASCENDING), ("uploaded_at", DESCENDING)]),
+        db.day_tasks.create_index(
+            [("department_id", ASCENDING), ("task_date", DESCENDING), ("created_at", DESCENDING)],
+            name="day_tasks_dept_date",
+        ),
+        db.day_tasks.create_index(
+            [("department_id", ASCENDING), ("mentioned_employee_ids", ASCENDING), ("created_at", DESCENDING)],
+            name="day_tasks_dept_mention",
+        ),
         db.call_notifications.create_index([("target_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)]),
         db.call_notifications.create_index("expires_at", expireAfterSeconds=0),
     )

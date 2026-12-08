@@ -33,11 +33,34 @@ body, input, select, textarea, button, table, .brand, h1, h2, h3, h4, h5, h6 { f
 .roster-person-card-head { background: #f1f5fb; border-color: #dce3ec; }
 table.roster-mobile-table td.roster-mobile-date { color: #465b75; font-size: .9rem; }
 table.roster-mobile-table td { height: 48px; }
-.manpower-summary-table td:first-child { color: #334155; background: #f1f5f9; }
+.month-glance-scroll { background: #f8fafc; border-color: #dce3ec; box-shadow: none; }
+table.month-glance-table thead th { background: #eaf1ff; color: #1d4ed8; border-color: #dce3ec; }
+table.month-glance-table thead th.sticky,
+table.month-glance-table tbody th.sticky { background: #f1f5f9; color: #172b45; box-shadow: 2px 0 #c5d0df; }
+.month-glance-date strong { color: #172b45; }
+.month-glance-date span { color: #64748b; }
+.month-glance-person-head.is-me { background: #dbeafe; }
+.month-glance-chip { border-color: #dce3ec; }
+table.month-glance-table td.month-glance-cell { border-color: #e2e8f0; }
+table.month-glance-table td.month-glance-empty { color: #94a3b8; }
+table.month-glance-table tbody tr.is-today th.sticky,
+table.month-glance-table tbody tr.is-today td.month-glance-cell { background: #eff6ff; }
+table.month-glance-table td.month-glance-cell.is-me-col { box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35); }
+.manpower-summary-table thead th.sticky,
+.manpower-summary-table tbody th.sticky { color: #172b45; background: #f1f5f9; box-shadow: 2px 0 #c5d0df; }
 .manpower-summary-table td.manpower-cell-empty, .manpower-summary-table td.manpower-total-cell { color: #334155; background: #fff; }
+.manpower-summary-table thead th.manpower-th-date { background: #eaf1ff; color: #1d4ed8; }
+.manpower-summary-table tbody tr.manpower-total-row th.sticky,
+.manpower-summary-table tbody tr.manpower-total-row td.manpower-total-cell { background: #f1f5f9; color: #172b45; }
 .emp-co-chip { background: #eaf1ff; border-color: #b7cdf8; color: #1d4ed8; }
 .emp-co-own-head strong, .compoff-balance-card strong { color: #1d4ed8; }
-table.manpower-summary-table thead th, table.manpower-summary-table thead th.manpower-th-shift { background: #f1f5fb !important; color: #334155 !important; border-color: #dce3ec; box-shadow: none; }
+table.manpower-summary-table thead th { background: #f1f5fb !important; color: #334155 !important; border-color: #dce3ec; box-shadow: none; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-a { background: #ccfbf1 !important; color: #0f766e !important; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-b { background: #ede9fe !important; color: #6d28d9 !important; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-c { background: #ffedd5 !important; color: #c2410c !important; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-g { background: #dcfce7 !important; color: #166534 !important; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-l { background: #fee2e2 !important; color: #b91c1c !important; }
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-wo { background: #1f2937 !important; color: #fde68a !important; }
 table.manpower-summary-table td.manpower-cell-click { background: #fff; color: #1d4ed8; text-decoration: underline; text-underline-offset: 3px; box-shadow: none; }
 table.manpower-summary-table td.manpower-cell-click:hover { background: #eaf1ff; }
 .infovalley-activity-details { color: #334155; }

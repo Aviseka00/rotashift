@@ -19,8 +19,8 @@
     <title>RotaShift</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/styles.css?v=101" />
-    <link rel="stylesheet" href="/static/workspace.css?v=101" />
+    <link rel="stylesheet" href="/static/styles.css?v=106" />
+    <link rel="stylesheet" href="/static/workspace.css?v=106" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to workspace</a>
@@ -33,9 +33,9 @@
             <span class="notify-bell-icon" aria-hidden="true">🔔</span>
             <span id="notify-bell-count" class="notify-bell-badge hidden">0</span>
           </button>
-          <div id="notify-panel" class="notify-panel hidden" role="menu" aria-label="Kanban updates">
+          <div id="notify-panel" class="notify-panel hidden" role="menu" aria-label="Work and day-task updates">
             <header class="notify-panel-head">
-              <strong>Project / Work updates</strong>
+              <strong>Updates &amp; tags</strong>
               <button type="button" id="notify-mark-read" class="btn secondary notify-mark-read">Mark read</button>
             </header>
             <div id="notify-list" class="notify-list"></div>
@@ -717,7 +717,7 @@ Amruta Mishra	80100331</pre>
           <div class="card grid schedule-grid schedule-card-stretch landscape-compact">
             <div id="schedule-side-col">
               <h2>Day-wise manpower summary</h2>
-              <p class="hint">Department-wise shift distribution from the selected range: A, B, C, G, L, WO and total.</p>
+              <p class="hint">Shift codes down the side, dates across the top for the selected month: A, B, C, G, L, WO and total.</p>
               <div id="manpower-summary"></div>
 
               <div id="admin-calendar-view" class="hidden">
@@ -743,19 +743,27 @@ Amruta Mishra	80100331</pre>
                 </header>
                 <div id="emp-co-own-list" class="emp-co-own-list"></div>
               </aside>
-              <h2>Shift roster</h2>
+              <h2>Department month roster</h2>
               <p class="hint" id="roster-view-hint">
                 <span class="roster-hint-wide"
-                  >Main view is a dated grid table (staff in rows, dates in columns). Scroll horizontally for more days.
+                  >Everyone in your department for the full month — people in rows, dates in columns. Scroll sideways for all days.
                   Codes: <strong>A</strong>, <strong>B</strong>, <strong>C</strong>, <strong>G</strong> (shifts),
                   <strong>L</strong> (leave), <strong>WO</strong> (week off), <strong>CO</strong> (paid comp-off).
-                  A <strong>+CO</strong> mark is a day that generated a credit. Employees: tap your allocated shift to apply earned CO, leave, or a duty swap — not week off. Managers and admins can assign any code directly.</span>
+                  Tap <strong>your</strong> day to request leave, swap, or comp-off. Only an administrator assigns codes for the team.</span>
                 <span class="roster-hint-narrow"
-                  >The dated table scrolls sideways; below it, each person also has a compact card list by day. Tap
-                  your allocated shift to apply earned <strong>CO</strong>, leave, or another duty — not week off. A <strong>+CO</strong>
-                  mark is a generated credit. Managers and admins edit any row.</span>
+                  >Full-month board: <strong>dates down</strong>, people across. Scroll for the month; swipe for more teammates. Tap
+                  <strong>your</strong> day for leave, swap, or <strong>CO</strong>. Only an administrator assigns the team roster.</span>
               </p>
-              <div class="row">
+              <div class="row roster-month-controls">
+                <div>
+                  <label for="table-month">Month</label>
+                  <input type="month" id="table-month" />
+                </div>
+                <div class="roster-month-nav">
+                  <button type="button" id="table-month-prev" class="btn secondary" aria-label="Previous month">‹</button>
+                  <button type="button" id="table-month-this" class="btn secondary">This month</button>
+                  <button type="button" id="table-month-next" class="btn secondary" aria-label="Next month">›</button>
+                </div>
                 <div>
                   <label for="table-start">From</label>
                   <input type="date" id="table-start" />
@@ -765,7 +773,7 @@ Amruta Mishra	80100331</pre>
                   <input type="date" id="table-end" />
                 </div>
                 <div style="flex: 0 0 auto">
-                  <button type="button" id="table-refresh" class="btn secondary">Refresh table</button>
+                  <button type="button" id="table-refresh" class="btn secondary">Refresh</button>
                 </div>
               </div>
               <div id="admin-table-ctl" class="row hidden">
@@ -1266,7 +1274,7 @@ Aviseka Acharya	80100173	G	G	G	WO</pre>
       <p class="assistant-privacy">Teammate shifts search everyone in RotaShift. Other questions race Groq and Gemini.</p>
     </aside>
 
-    <script src="/static/app.js?v=101"></script>
+    <script src="/static/app.js?v=106"></script>
     <script>
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(() => {});

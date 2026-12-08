@@ -27,6 +27,9 @@ const state = {
   taskNotifyPoll: null,
   taskNotifyItems: [],
   taskNotifyOpen: false,
+  dayTaskDirectory: [],
+  dayTaskMentionIds: [],
+  dayTaskPollItems: [],
 };
 
 const regState = {
@@ -444,10 +447,10 @@ function updateDashboardBanner() {
         : "Administrator dashboard";
   sub.textContent =
     role === "employee"
-      ? "Your roster is below. Use the ⋮ menu to apply leave, swap, or comp-off."
+      ? "Open Schedule for your full-month department board. Tap your own day to apply leave, swap, or comp-off."
       : role === "manager"
-        ? "Tap your own roster day to request leave, a swap, or comp-off — same as any team member. Only an administrator can assign shifts or approve requests."
-        : "Today summarizes pending work. Departments, People, Approvals, and the roster stay one tap away.";
+        ? "Schedule shows everyone in your department for the full month. Tap your own day to request leave, a swap, or comp-off — same as any team member."
+        : "Schedule shows the full-month department roster. Use Manage shifts to assign codes; Approvals stay one tap away.";
   show(banner, role !== "employee");
 }
 
@@ -566,21 +569,62 @@ function shiftHoursLabel(code) {
   return "";
 }
 
+function monthBounds(ym) {
+  const raw = String(ym || "").slice(0, 7);
+  const m = raw.match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (!year || month < 1 || month > 12) return null;
+  const last = new Date(year, month, 0).getDate();
+  return {
+    ym: `${m[1]}-${m[2]}`,
+    start: `${m[1]}-${m[2]}-01`,
+    end: `${m[1]}-${m[2]}-${String(last).padStart(2, "0")}`,
+  };
+}
+
+function currentMonthValue(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function shiftMonthValue(ym, delta) {
+  const bounds = monthBounds(ym) || monthBounds(currentMonthValue());
+  const [y, m] = bounds.ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return currentMonthValue(d);
+}
+
+function applyTableMonth(ym, { refresh = false } = {}) {
+  const bounds = monthBounds(ym) || monthBounds(currentMonthValue());
+  if (!bounds) return;
+  if ($("table-month")) $("table-month").value = bounds.ym;
+  if ($("table-start")) $("table-start").value = bounds.start;
+  if ($("table-end")) $("table-end").value = bounds.end;
+  if (refresh) refreshTable().catch(() => {});
+}
+
 function setDefaultTableRange() {
-  const today = new Date();
-  const start = new Date(today);
-  const end = new Date(today);
-  end.setDate(today.getDate() + 13);
-  $("table-start").value = start.toISOString().slice(0, 10);
-  $("table-end").value = end.toISOString().slice(0, 10);
+  applyTableMonth(currentMonthValue());
+}
+
+function syncMonthControlFromRange() {
+  const start = $("table-start")?.value || "";
+  const end = $("table-end")?.value || "";
+  if (!start || !$("table-month")) return;
+  const ym = start.slice(0, 7);
+  const bounds = monthBounds(ym);
+  if (bounds && start === bounds.start && end === bounds.end) {
+    $("table-month").value = ym;
+  }
 }
 
 function renderManpowerSummary(data) {
   const root = $("manpower-summary");
   if (!root) return;
   root.innerHTML = "";
-  const rows = data?.summary || [];
-  if (!rows.length) {
+  const dayRows = data?.summary || [];
+  if (!dayRows.length) {
     root.innerHTML = '<p class="hint">No manpower data for this date range.</p>';
     return;
   }
@@ -588,40 +632,82 @@ function renderManpowerSummary(data) {
   const seen = new Set(baseCodes);
   const dynamicCodes = (data?.shift_codes || []).filter((c) => c && !seen.has(c));
   const codes = [...baseCodes, ...dynamicCodes];
+  const dates = dayRows.map((row) => row.date || "").filter(Boolean);
+  const byDate = new Map(dayRows.map((row) => [row.date, row]));
+
   const wrap = document.createElement("div");
   wrap.className = "table-scroll manpower-summary-scroll";
   const tbl = document.createElement("table");
-  tbl.className = "matrix manpower-summary-table";
-  tbl.innerHTML = `<thead><tr><th>Date</th>${codes
-    .map((code) => `<th class="manpower-th-shift manpower-th-${String(code).toLowerCase()}">${escapeHtml(code)}</th>`)
-    .join("")}<th>Total</th></tr></thead>`;
+  tbl.className = "matrix manpower-summary-table manpower-summary-table--dates-cols";
+  tbl.setAttribute("aria-label", "Manpower by shift code across dates");
+
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  hr.innerHTML = `<th class="sticky">Shift</th>${dates
+    .map((d) => {
+      const today = d === isoLocalDate() ? " is-today" : "";
+      return `<th class="manpower-th-date${today}"><span class="manpower-th-day">${escapeHtml(
+        String(d).slice(8),
+      )}</span><span class="manpower-th-dow">${escapeHtml(formatMatrixWeekdayShort(d))}</span></th>`;
+    })
+    .join("")}`;
+  thead.appendChild(hr);
+  tbl.appendChild(thead);
+
   const tb = document.createElement("tbody");
-  rows.forEach((row) => {
+  const renderCountCell = (date, code, count, { totalRow = false } = {}) => {
+    const n = Number(count || 0);
+    if (totalRow) {
+      return `<td class="manpower-total-cell"><strong>${escapeHtml(String(n))}</strong></td>`;
+    }
+    const cls = `cell-${String(code).toLowerCase()}`;
+    if (n <= 0) {
+      return `<td class="manpower-cell manpower-cell-empty">${escapeHtml(String(n))}</td>`;
+    }
+    return `<td class="manpower-cell manpower-cell-click ${cls}" data-manpower-date="${escapeHtml(
+      date || "",
+    )}" data-manpower-code="${escapeHtml(code)}" title="Click to view users in ${escapeHtml(
+      code,
+    )} shift">${escapeHtml(String(n))}</td>`;
+  };
+
+  codes.forEach((code) => {
     const tr = document.createElement("tr");
-    const counts = row.counts || {};
-    tr.innerHTML = `<td>${escapeHtml(formatMatrixDayLabel(row.date || ""))}</td>${codes
-      .map((code) => {
-        const count = Number(counts[code] || 0);
-        const cls = `cell-${String(code).toLowerCase()}`;
-        if (count <= 0) {
-          return `<td class="manpower-cell manpower-cell-empty">${escapeHtml(String(count))}</td>`;
-        }
-        return `<td class="manpower-cell manpower-cell-click ${cls}" data-manpower-date="${escapeHtml(
-          row.date || "",
-        )}" data-manpower-code="${escapeHtml(code)}" title="Click to view users in ${escapeHtml(
-          code,
-        )} shift">${escapeHtml(String(count))}</td>`;
+    tr.innerHTML = `<th class="sticky manpower-row-shift manpower-th-${String(code).toLowerCase()}" scope="row">${escapeHtml(
+      code,
+    )}</th>${dates
+      .map((d) => {
+        const row = byDate.get(d) || {};
+        const counts = row.counts || {};
+        return renderCountCell(d, code, counts[code] || 0);
       })
-      .join("")}<td class="manpower-total-cell"><strong>${escapeHtml(String(row.total || 0))}</strong></td>`;
+      .join("")}`;
     tb.appendChild(tr);
   });
+
+  const totalTr = document.createElement("tr");
+  totalTr.className = "manpower-total-row";
+  totalTr.innerHTML = `<th class="sticky" scope="row">Total</th>${dates
+    .map((d) => {
+      const row = byDate.get(d) || {};
+      return renderCountCell(d, "TOTAL", row.total || 0, { totalRow: true });
+    })
+    .join("")}`;
+  tb.appendChild(totalTr);
+
   tbl.appendChild(tb);
   wrap.appendChild(tbl);
   root.appendChild(wrap);
   const detail = document.createElement("div");
   detail.className = "manpower-drilldown hint";
-  detail.textContent = "Tip: click a colored count cell to view users in a popup.";
+  detail.textContent = "Dates across the top. Tap a colored count to see who is on that shift.";
   root.appendChild(detail);
+
+  requestAnimationFrame(() => {
+    const todayTh = wrap.querySelector("thead th.manpower-th-date.is-today");
+    if (!todayTh) return;
+    wrap.scrollLeft = Math.max(0, todayTh.offsetLeft - 56);
+  });
 }
 
 async function openManpowerDrilldown(date, shiftCode) {
@@ -1257,7 +1343,8 @@ function handleMatrixDataCellClick(ev) {
   if (!td || !td.dataset.date || !td.dataset.employeeId) return;
   const inMain = $("matrix-body")?.contains(td);
   const inCards = $("matrix-cards")?.contains(td);
-  if (!inMain && !inCards) return;
+  const inGlance = $("matrix-month-glance")?.contains(td);
+  if (!inMain && !inCards && !inGlance) return;
   if (td.classList.contains("sticky")) return;
   if (td.querySelector("select.matrix-cell-select")) return;
   if (ev.target.closest("select")) return;
@@ -1324,56 +1411,140 @@ function rosterRowsForViewer(data) {
   });
 }
 
+function glanceCellLabel(code, dual) {
+  if (dual?.pair) return dual.pair;
+  const c = String(code || "").trim().toUpperCase();
+  return c || "·";
+}
+
+function paintMonthGlanceCell(td, code, editable, dual, isoDate) {
+  td.replaceChildren();
+  td.className = "matrix-data-cell month-glance-cell";
+  const c = String(code || "").trim().toUpperCase();
+  const label = glanceCellLabel(c, dual);
+  td.dataset.shiftCode = dual?.overnight && dual.role === "c" ? "C" : dual?.overnight && dual.role === "a" ? "A" : c;
+  td.textContent = label;
+  if (dual?.pair) {
+    td.dataset.dualPair = dual.pair;
+    td.dataset.dualExtra = dual.extra || dual.follow || "";
+    td.dataset.dualPrimary = dual.primary || c;
+    td.dataset.dualPending = dual.pending ? "1" : "";
+    td.dataset.dualOvernight = dual.overnight ? "1" : "";
+    td.dataset.dualRole = dual.role || "";
+    td.dataset.dualLinked = dual.linked_date || "";
+    td.classList.add("cell-dual", `cell-${String(dual.primary || c || "wo").toLowerCase()}`);
+  } else if (c) {
+    td.classList.add(`cell-${c.toLowerCase()}`);
+  } else {
+    td.classList.add("month-glance-empty");
+  }
+  if (isoDate === isoLocalDate()) td.classList.add("is-today");
+  if (editable) {
+    td.classList.add("matrix-cell-editable");
+    td.title = "Tap to request leave, a swap, or comp-off";
+  } else {
+    td.title = label === "·" ? "Not assigned" : `${formatFriendlyDay(isoDate)} · ${label}`;
+  }
+}
+
 function buildMatrixMobileCards(data) {
   const root = $("matrix-cards");
   if (!root) return;
   root.innerHTML = "";
+  root.classList.add("matrix-month-board");
   const dates = data.dates || [];
-  const rows = rosterRowsForViewer(data);
+  const people = rosterRowsForViewer(data);
   if (!dates.length) {
     root.innerHTML = "";
     return;
   }
-  if (!rows.length) {
+  if (!people.length) {
     root.innerHTML = '<p class="hint">No team members in this roster range.</p>';
     return;
   }
-  rows.forEach((row) => {
-    const canEditMatrix = canEditMatrixCell(row.employee_id);
-    const article = document.createElement("article");
-    article.className = "roster-person-card";
-    if (isOwnEmployeeId(row.employee_id)) article.classList.add("is-me");
-    const head = document.createElement("header");
-    head.className = "roster-person-card-head";
-    const nameEl = document.createElement("strong");
-    nameEl.className = "roster-person-name";
-    nameEl.textContent = isOwnEmployeeId(row.employee_id) ? `${row.full_name || ""} · you` : row.full_name || "";
-    const idSpan = document.createElement("span");
-    idSpan.className = "badge roster-person-id";
-    idSpan.textContent = row.employee_id || "";
-    head.appendChild(nameEl);
-    head.appendChild(idSpan);
-    article.appendChild(head);
-    const tbl = document.createElement("table");
-    tbl.className = "matrix roster-mobile-table";
-    const tb = document.createElement("tbody");
-    dates.forEach((d) => {
-      const tr = document.createElement("tr");
-      const tdD = document.createElement("td");
-      tdD.className = "roster-mobile-date";
-      tdD.textContent = formatMatrixDayLabel(d);
-      const tdS = document.createElement("td");
-      tdS.dataset.date = d;
-      tdS.dataset.employeeId = row.employee_id;
-      tdS.dataset.employeeName = row.full_name || "";
-      paintMatrixDataCell(tdS, row.cells[d] || "", canEditMatrix, row.traces?.[d], row.earns?.[d], row.duals?.[d]);
-      tr.appendChild(tdD);
-      tr.appendChild(tdS);
-      tb.appendChild(tr);
+
+  const meta = document.createElement("div");
+  meta.className = "month-glance-meta";
+  const dept = data.department_name ? ` · ${data.department_name}` : "";
+  meta.innerHTML = `<strong>${dates.length} days · ${people.length} people</strong><span class="hint">Dates down · people across — swipe sideways for more teammates${escapeHtml(dept)}</span>`;
+  root.appendChild(meta);
+
+  const legend = document.createElement("div");
+  legend.className = "month-glance-legend";
+  legend.setAttribute("aria-hidden", "true");
+  ["A", "B", "C", "G", "L", "WO", "CO"].forEach((code) => {
+    const chip = document.createElement("span");
+    chip.className = `month-glance-chip cell-${code.toLowerCase()}`;
+    chip.textContent = code;
+    legend.appendChild(chip);
+  });
+  root.appendChild(legend);
+
+  const scroll = document.createElement("div");
+  scroll.className = "month-glance-scroll";
+  const tbl = document.createElement("table");
+  tbl.className = "month-glance-table month-glance-table--dates-rows";
+  tbl.setAttribute("aria-label", "Department month shift board — dates as rows, people as columns");
+
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  const h0 = document.createElement("th");
+  h0.className = "sticky month-glance-date-head";
+  h0.textContent = "Date";
+  hr.appendChild(h0);
+  people.forEach((person) => {
+    const th = document.createElement("th");
+    th.className = "month-glance-person-head";
+    if (isOwnEmployeeId(person.employee_id)) th.classList.add("is-me");
+    const first = String(person.full_name || "").trim().split(/\s+/)[0] || person.employee_id || "";
+    th.innerHTML = `<span class="month-glance-person-name">${escapeHtml(isOwnEmployeeId(person.employee_id) ? `${first} · you` : first)}</span><span class="month-glance-person-id">${escapeHtml(person.employee_id || "")}</span>`;
+    th.title = `${person.full_name || ""} (${person.employee_id || ""})`;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  tbl.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  const todayIso = isoLocalDate();
+  dates.forEach((d) => {
+    const tr = document.createElement("tr");
+    if (d === todayIso) tr.classList.add("is-today");
+    const dateTh = document.createElement("th");
+    dateTh.className = "sticky month-glance-date";
+    dateTh.scope = "row";
+    dateTh.innerHTML = `<strong>${escapeHtml(d.slice(8))}</strong><span>${escapeHtml(formatMatrixWeekdayShort(d))}</span>`;
+    if (data.holidays?.[d]?.length) {
+      dateTh.classList.add("is-holiday");
+      dateTh.title = data.holidays[d].join(" · ");
+    }
+    tr.appendChild(dateTh);
+    people.forEach((person) => {
+      const td = document.createElement("td");
+      td.dataset.date = d;
+      td.dataset.employeeId = person.employee_id;
+      td.dataset.employeeName = person.full_name || "";
+      if (isOwnEmployeeId(person.employee_id)) td.classList.add("is-me-col");
+      paintMonthGlanceCell(
+        td,
+        person.cells[d] || "",
+        canEditMatrixCell(person.employee_id),
+        person.duals?.[d],
+        d,
+      );
+      tr.appendChild(td);
     });
-    tbl.appendChild(tb);
-    article.appendChild(tbl);
-    root.appendChild(article);
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  scroll.appendChild(tbl);
+  root.appendChild(scroll);
+
+  // Open on today's row so phones land on the useful part of the month.
+  requestAnimationFrame(() => {
+    const todayRow = scroll.querySelector("tbody tr.is-today");
+    if (!todayRow) return;
+    const top = Math.max(0, todayRow.offsetTop - 48);
+    scroll.scrollTop = top;
   });
 }
 
@@ -1440,10 +1611,13 @@ async function refreshTable() {
       tbl.insertBefore(cap, tbl.firstChild);
     }
     cap.className = "matrix-caption";
+    const start = $("table-start")?.value || "";
+    const end = $("table-end")?.value || "";
+    const monthBit = start && end ? ` · ${start.slice(0, 7)}` : "";
     cap.textContent =
       data.department_name
-        ? `Department roster — ${data.department_name} (rows: people · columns: dates)`
-        : "Department roster (rows: people · columns: dates)";
+        ? `Department month roster — ${data.department_name}${monthBit} (people × days)`
+        : `Department month roster${monthBit} (people × days)`;
   }
   const hr = document.createElement("tr");
   const h0 = document.createElement("th");
@@ -3441,6 +3615,261 @@ async function fetchTodayTasks() {
   }
 }
 
+function dayTaskDeptId() {
+  if (state.user?.role !== "admin") return null;
+  return $("table-dept")?.value || $("tasks-admin-dept")?.value || state.departments[0]?.id || null;
+}
+
+function dayTaskQuery(extra = {}) {
+  const params = new URLSearchParams(extra);
+  const dept = dayTaskDeptId();
+  if (dept) params.set("department_id", dept);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+function dayTaskSeenKey() {
+  return `rs_day_task_seen_${state.user?.employee_id || "anon"}`;
+}
+
+function readDayTaskSeenAt() {
+  return localStorage.getItem(dayTaskSeenKey()) || "";
+}
+
+function writeDayTaskSeenAt(iso) {
+  localStorage.setItem(dayTaskSeenKey(), iso || new Date().toISOString());
+}
+
+function formatDayTaskText(text) {
+  const people = state.dayTaskDirectory || [];
+  let html = escapeHtml(text || "");
+  const named = [...people]
+    .filter((p) => p.full_name)
+    .sort((a, b) => String(b.full_name).length - String(a.full_name).length);
+  named.forEach((p) => {
+    const needle = `@${p.full_name}`;
+    const re = new RegExp(escapeHtml(needle).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    html = html.replace(re, `<span class="day-task-mention">${escapeHtml(needle)}</span>`);
+  });
+  people.forEach((p) => {
+    if (!p.employee_id) return;
+    const needle = `@${p.employee_id}`;
+    const re = new RegExp(escapeHtml(needle).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    html = html.replace(re, `<span class="day-task-mention">${escapeHtml(needle)}</span>`);
+  });
+  return html;
+}
+
+function renderDayTaskRows(tasks) {
+  if (!tasks?.length) {
+    return '<p class="hint">No day-wise tasks yet. Tag teammates with @Name and add the work item.</p>';
+  }
+  const body = tasks
+    .map((t) => {
+      const who = (t.mentioned_names || []).map((n) => escapeHtml(n)).join(", ") || "—";
+      const by = t.created_by?.full_name || t.created_by?.employee_id || "?";
+      return `<tr>
+        <td><strong>${escapeHtml(formatMatrixDayLabel(t.task_date) || t.task_date || "")}</strong><div class="hint">${escapeHtml(t.task_date || "")}</div></td>
+        <td><div class="day-task-text">${formatDayTaskText(t.text)}</div><div class="hint">By ${escapeHtml(by)} · ${escapeHtml(fmtShortDateTime(t.created_at))}</div></td>
+        <td><div class="day-task-assignees">${who}</div></td>
+      </tr>`;
+    })
+    .join("");
+  return `<div class="table-scroll day-task-scroll"><table class="matrix day-task-table" aria-label="Day wise tasks">
+    <thead><tr><th>Date</th><th>Task</th><th>Given to</th></tr></thead>
+    <tbody>${body}</tbody>
+  </table></div>`;
+}
+
+function dayWiseTaskPanelHtml() {
+  return `<section class="today-card day-task-card">
+    <h3>Day wise task</h3>
+    <p class="hint">Type <strong>@</strong> then a teammate’s name, write the task, and post. Tagged people see it here and get a notification.</p>
+    <div class="day-task-composer">
+      <label class="sr-only" for="day-task-input">Day wise task</label>
+      <textarea id="day-task-input" rows="3" maxlength="2000" placeholder="@Teammate Name follow up on sample prep before noon"></textarea>
+      <div id="day-task-mention-results" class="day-task-mention-results hidden" role="listbox" aria-label="Teammate suggestions"></div>
+      <div id="day-task-selected-mentions" class="day-task-selected-mentions hint"></div>
+      <div class="today-actions">
+        <button type="button" class="btn" id="day-task-post-btn">Post day task</button>
+        <button type="button" class="btn secondary" id="day-task-refresh-btn">Refresh</button>
+      </div>
+      <p id="day-task-status" class="hint" aria-live="polite"></p>
+    </div>
+    <div id="day-task-list">${loadingSpinnerHTML("Loading day-wise tasks…")}</div>
+  </section>`;
+}
+
+async function loadDayTaskDirectory() {
+  try {
+    const data = await api(`/api/day-tasks/directory${dayTaskQuery()}`);
+    state.dayTaskDirectory = data.users || [];
+  } catch {
+    state.dayTaskDirectory = [];
+  }
+  return state.dayTaskDirectory;
+}
+
+function syncDayTaskSelectedMentions() {
+  const box = $("day-task-selected-mentions");
+  if (!box) return;
+  const ids = state.dayTaskMentionIds || [];
+  if (!ids.length) {
+    box.textContent = "No teammates tagged yet.";
+    return;
+  }
+  const labels = ids.map((id) => {
+    const person = (state.dayTaskDirectory || []).find((p) => p.employee_id === id);
+    return person?.full_name || id;
+  });
+  box.innerHTML = `Tagged: ${labels.map((n) => `<span class="badge">${escapeHtml(n)}</span>`).join(" ")}`;
+}
+
+function hideDayTaskMentionResults() {
+  const box = $("day-task-mention-results");
+  if (box) {
+    box.innerHTML = "";
+    box.classList.add("hidden");
+  }
+}
+
+function showDayTaskMentionResults(query) {
+  const box = $("day-task-mention-results");
+  if (!box) return;
+  const q = String(query || "").trim().toLowerCase();
+  const picks = (state.dayTaskDirectory || [])
+    .filter((p) => {
+      if (!q) return true;
+      return (
+        String(p.full_name || "").toLowerCase().includes(q) ||
+        String(p.employee_id || "").toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 8);
+  if (!picks.length) {
+    hideDayTaskMentionResults();
+    return;
+  }
+  box.innerHTML = picks
+    .map(
+      (p) =>
+        `<button type="button" class="day-task-mention-option" role="option" data-day-mention-id="${escapeHtml(p.employee_id)}" data-day-mention-name="${escapeHtml(p.full_name || p.employee_id)}">
+          <strong>${escapeHtml(p.full_name || p.employee_id)}</strong>
+          <span class="hint">${escapeHtml(p.employee_id)} · ${escapeHtml(p.role || "")}</span>
+        </button>`,
+    )
+    .join("");
+  box.classList.remove("hidden");
+  box.querySelectorAll("[data-day-mention-id]").forEach((btn) => {
+    btn.addEventListener("click", () => insertDayTaskMention(btn.dataset.dayMentionId, btn.dataset.dayMentionName));
+  });
+}
+
+function insertDayTaskMention(employeeId, fullName) {
+  const input = $("day-task-input");
+  if (!input) return;
+  const id = String(employeeId || "").toUpperCase();
+  const label = fullName || id;
+  const value = input.value || "";
+  const cursor = typeof input.selectionStart === "number" ? input.selectionStart : value.length;
+  const before = value.slice(0, cursor);
+  const after = value.slice(cursor);
+  const at = before.lastIndexOf("@");
+  const nextBefore = at >= 0 ? `${before.slice(0, at)}@${label} ` : `${before}@${label} `;
+  input.value = `${nextBefore}${after}`;
+  if (!state.dayTaskMentionIds.includes(id)) state.dayTaskMentionIds.push(id);
+  syncDayTaskSelectedMentions();
+  hideDayTaskMentionResults();
+  input.focus();
+  const pos = nextBefore.length;
+  input.setSelectionRange(pos, pos);
+}
+
+function onDayTaskInput() {
+  const input = $("day-task-input");
+  if (!input) return;
+  const value = input.value || "";
+  const cursor = typeof input.selectionStart === "number" ? input.selectionStart : value.length;
+  const before = value.slice(0, cursor);
+  const at = before.lastIndexOf("@");
+  if (at < 0) {
+    hideDayTaskMentionResults();
+    return;
+  }
+  const fragment = before.slice(at + 1);
+  if (/\s/.test(fragment)) {
+    hideDayTaskMentionResults();
+    return;
+  }
+  showDayTaskMentionResults(fragment);
+}
+
+async function refreshDayTaskList() {
+  const list = $("day-task-list");
+  if (!list) return;
+  list.innerHTML = loadingSpinnerHTML("Loading day-wise tasks…");
+  try {
+    const data = await api(`/api/day-tasks${dayTaskQuery({ task_date: isoLocalDate(), days: "7" })}`);
+    list.innerHTML = renderDayTaskRows(data.tasks || []);
+  } catch (e) {
+    list.innerHTML = `<p class="error">${escapeHtml(e.message || String(e))}</p>`;
+  }
+}
+
+async function postDayTask() {
+  const input = $("day-task-input");
+  const status = $("day-task-status");
+  const btn = $("day-task-post-btn");
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) {
+    if (status) status.textContent = "Write a task and tag at least one teammate with @.";
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = "Posting…";
+  try {
+    const body = {
+      text,
+      task_date: isoLocalDate(),
+      mentioned_employee_ids: [...(state.dayTaskMentionIds || [])],
+    };
+    const dept = dayTaskDeptId();
+    if (dept) body.department_id = dept;
+    await api("/api/day-tasks", { method: "POST", body: JSON.stringify(body) });
+    input.value = "";
+    state.dayTaskMentionIds = [];
+    syncDayTaskSelectedMentions();
+    hideDayTaskMentionResults();
+    if (status) status.textContent = "Posted. Tagged teammates will see a notification.";
+    await refreshDayTaskList();
+    pollDayTaskActivity();
+  } catch (e) {
+    if (status) status.textContent = e.message || String(e);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function wireDayTaskPanel(root) {
+  if (!root) return;
+  const input = root.querySelector("#day-task-input");
+  const postBtn = root.querySelector("#day-task-post-btn");
+  const refreshBtn = root.querySelector("#day-task-refresh-btn");
+  state.dayTaskMentionIds = [];
+  syncDayTaskSelectedMentions();
+  input?.addEventListener("input", onDayTaskInput);
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideDayTaskMentionResults();
+  });
+  postBtn?.addEventListener("click", () => postDayTask());
+  refreshBtn?.addEventListener("click", () => refreshDayTaskList());
+  loadDayTaskDirectory().then(() => {
+    syncDayTaskSelectedMentions();
+    refreshDayTaskList();
+  });
+}
+
 function ownCompOffSummary(coBalance) {
   const available = coBalance?.available || 0;
   const earned = coBalance?.earned || available + (coBalance?.used || 0) + (coBalance?.reserved || 0);
@@ -3543,6 +3972,7 @@ async function refreshTodayHome() {
             ${todayCodeCard("Tomorrow", tomorrow, tomorrowCode, duals[tomorrow])}
           </div>
         </section>
+        ${dayWiseTaskPanelHtml()}
         <details class="emp-more-details">
           <summary>More activity · ${pendingMine.length} pending · ${coSummary.earned} earned CO</summary>
           <div class="today-stat-grid">
@@ -3573,6 +4003,7 @@ async function refreshTodayHome() {
           <button type="button" class="btn secondary" data-today-go="schedule">Full schedule</button>
         </div>
       </section>
+      ${dayWiseTaskPanelHtml()}
       <section class="today-card">
         <h3>Your work</h3>
         <div class="today-stat-grid">
@@ -3596,6 +4027,7 @@ async function refreshTodayHome() {
         handleTodayAction(btn.dataset.todayGo, btn.dataset.todayDate || today, btn.dataset.todayCode || todayCode),
       );
     });
+    wireDayTaskPanel(root);
   } catch (e) {
     root.innerHTML = `<p class="error">${escapeHtml(e.message || String(e))}</p>`;
   }
@@ -3770,28 +4202,60 @@ function closeNotifyPanel() {
   $("notify-bell-btn")?.setAttribute("aria-expanded", "false");
 }
 
+function combinedNotifyItems() {
+  const kanban = (state.taskNotifyItems || []).map((t) => ({
+    ...t,
+    kind: t.kind || "kanban",
+    sort_at: t.updated_at || t.created_at || "",
+  }));
+  const dayTasks = (state.dayTaskPollItems || []).map((t) => ({
+    ...t,
+    kind: "day_task",
+    sort_at: t.updated_at || "",
+  }));
+  return [...dayTasks, ...kanban]
+    .sort((a, b) => String(b.sort_at).localeCompare(String(a.sort_at)))
+    .slice(0, 10);
+}
+
 function renderNotifyPanel() {
   const list = $("notify-list");
   if (!list) return;
-  const items = state.taskNotifyItems || [];
+  const items = combinedNotifyItems();
   if (!items.length) {
-    list.innerHTML = '<p class="hint">No new Kanban updates.</p>';
+    list.innerHTML = '<p class="hint">No new updates.</p>';
     return;
   }
   list.innerHTML = items
-    .map(
-      (t) =>
-        `<button type="button" class="notify-item" data-notify-task="${escapeHtml(t.id)}">
+    .map((t) => {
+      if (t.kind === "day_task") {
+        const by = t.created_by_name ? `From ${t.created_by_name}` : "Day wise task";
+        return `<button type="button" class="notify-item" data-notify-day-task="${escapeHtml(t.id)}">
+          <strong>${escapeHtml((t.title || "").slice(0, 90))}</strong>
+          <span>${escapeHtml(by)} · ${escapeHtml(fmtShortDateTime(t.updated_at))}</span>
+        </button>`;
+      }
+      return `<button type="button" class="notify-item" data-notify-task="${escapeHtml(t.id)}">
           <strong>${escapeHtml(t.title)}</strong>
           <span>${escapeHtml(taskTableStatusLabel(t.column))} · ${escapeHtml(fmtShortDateTime(t.updated_at || t.created_at))}</span>
-        </button>`,
-    )
+        </button>`;
+    })
     .join("");
   list.querySelectorAll("[data-notify-task]").forEach((btn) => {
     btn.addEventListener("click", () => {
       markKanbanActivitySeen();
       closeNotifyPanel();
       activateDashTab(state.user?.role || "employee", "tasks");
+    });
+  });
+  list.querySelectorAll("[data-notify-day-task]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      markDayTaskActivitySeen();
+      closeNotifyPanel();
+      activateDashTab(state.user?.role || "employee", "today");
+      requestAnimationFrame(() => {
+        document.querySelector(".day-task-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
     });
   });
 }
@@ -3808,11 +4272,64 @@ function updateNotifyBadge(count) {
   }
 }
 
+function refreshCombinedNotifyBadge() {
+  updateNotifyBadge(combinedNotifyItems().length);
+  if (state.taskNotifyOpen) renderNotifyPanel();
+}
+
 function markKanbanActivitySeen() {
   writeKanbanSeenAt(new Date().toISOString());
   state.taskNotifyItems = [];
-  updateNotifyBadge(0);
-  renderNotifyPanel();
+  refreshCombinedNotifyBadge();
+}
+
+function markDayTaskActivitySeen() {
+  writeDayTaskSeenAt(new Date().toISOString());
+  state.dayTaskPollItems = [];
+  refreshCombinedNotifyBadge();
+}
+
+function markAllNotifySeen() {
+  markKanbanActivitySeen();
+  markDayTaskActivitySeen();
+}
+
+async function pollDayTaskActivity() {
+  if (!state.user || document.hidden) return;
+  const params = new URLSearchParams();
+  if (state.user.role === "admin") {
+    const did = dayTaskDeptId();
+    if (!did) return;
+    params.set("department_id", did);
+  }
+  const seen = readDayTaskSeenAt();
+  if (seen) params.set("since", seen);
+  const qs = params.toString();
+  try {
+    const ping = await api(`/api/day-tasks/activity${qs ? `?${qs}` : ""}`);
+    const items = ping.items || [];
+    state.dayTaskPollItems = items.slice(0, 8);
+    refreshCombinedNotifyBadge();
+    if (items.length && "Notification" in window && Notification.permission === "granted") {
+      const newest = items[0];
+      const notificationKey = `rs_last_day_task_notice_${state.user.employee_id}`;
+      if (localStorage.getItem(notificationKey) !== newest.id + newest.updated_at) {
+        const notice = new Notification("You were tagged in a day-wise task", {
+          body: `${newest.created_by_name ? newest.created_by_name + ": " : ""}${(newest.title || "").slice(0, 120)}`,
+          icon: "/static/icon.svg",
+          tag: `rotashift-day-task-${newest.id}`,
+        });
+        notice.onclick = () => {
+          window.focus();
+          activateDashTab(state.user.role, "today");
+          notice.close();
+        };
+        localStorage.setItem(notificationKey, newest.id + newest.updated_at);
+      }
+    }
+  } catch {
+    /* keep last badge */
+  }
 }
 
 async function pollKanbanActivity() {
@@ -3831,8 +4348,7 @@ async function pollKanbanActivity() {
     const ping = await api(`/api/tasks/activity${qs ? `?${qs}` : ""}`);
     const items = ping.items || [];
     state.taskNotifyItems = items.slice(0, 8);
-    updateNotifyBadge(items.length);
-    if (state.taskNotifyOpen) renderNotifyPanel();
+    refreshCombinedNotifyBadge();
     if (items.length && "Notification" in window && Notification.permission === "granted") {
       const newest = items[0];
       const notificationKey = `rs_last_system_notice_${state.user.employee_id}`;
@@ -3849,11 +4365,13 @@ async function pollKanbanActivity() {
   } catch {
     /* keep last badge */
   }
+  pollDayTaskActivity();
 }
 
 function startKanbanActivityPolling() {
   show($("notify-wrap"), true);
   if (!readKanbanSeenAt()) writeKanbanSeenAt(new Date().toISOString());
+  if (!readDayTaskSeenAt()) writeDayTaskSeenAt(new Date().toISOString());
   pollKanbanActivity();
   if (state.taskNotifyPoll) clearInterval(state.taskNotifyPoll);
   state.taskNotifyPoll = setInterval(pollKanbanActivity, 60000);
@@ -3863,6 +4381,7 @@ function stopKanbanActivityPolling() {
   if (state.taskNotifyPoll) clearInterval(state.taskNotifyPoll);
   state.taskNotifyPoll = null;
   state.taskNotifyItems = [];
+  state.dayTaskPollItems = [];
 }
 
 function activateDashTab(dashId, tabId) {
@@ -4012,10 +4531,10 @@ function applyRoleVisibility() {
   if (IS_PROJECT_WORKSPACE) {
     activateDashTab(role, "tasks");
   } else {
-    if (role === "employee") activateDashTab("employee", "schedule");
-    if (role === "manager") activateDashTab("manager", "today");
-    if (role === "admin") activateDashTab("admin", "today");
-  }
+  if (role === "employee") activateDashTab("employee", "schedule");
+  if (role === "manager") activateDashTab("manager", "schedule");
+  if (role === "admin") activateDashTab("admin", "schedule");
+}
 }
 
 document.querySelectorAll(".dash-tab").forEach((btn) => {
@@ -4110,11 +4629,29 @@ async function bootAuthenticated() {
   if (state.user.role === "manager" && $("mgr-roster-hint")) {
     $("mgr-roster-hint").textContent = `Everyone registered under your department (${escapeHtml(me.department_name || "")}).`;
   }
-  // The active tab loads its own data. Avoid downloading the roster and balance
-  // a second time during login (and avoid loading a hidden roster for managers).
 
   const tr = $("table-refresh");
   if (tr) tr.onclick = () => refreshTable();
+  $("table-month")?.addEventListener("change", () => {
+    applyTableMonth($("table-month").value, { refresh: true });
+  });
+  $("table-month-prev")?.addEventListener("click", () => {
+    applyTableMonth(shiftMonthValue($("table-month")?.value || currentMonthValue(), -1), { refresh: true });
+  });
+  $("table-month-next")?.addEventListener("click", () => {
+    applyTableMonth(shiftMonthValue($("table-month")?.value || currentMonthValue(), 1), { refresh: true });
+  });
+  $("table-month-this")?.addEventListener("click", () => {
+    applyTableMonth(currentMonthValue(), { refresh: true });
+  });
+  $("table-start")?.addEventListener("change", () => {
+    syncMonthControlFromRange();
+    refreshTable().catch(() => {});
+  });
+  $("table-end")?.addEventListener("change", () => {
+    syncMonthControlFromRange();
+    refreshTable().catch(() => {});
+  });
 
   $("mgr-records-refresh")?.addEventListener("click", () => {
     refreshManagerRequestLog();
@@ -4322,7 +4859,7 @@ $("notify-bell-btn")?.addEventListener("click", (event) => {
 });
 $("notify-mark-read")?.addEventListener("click", (event) => {
   event.stopPropagation();
-  markKanbanActivitySeen();
+  markAllNotifySeen();
 });
 document.addEventListener("click", (event) => {
   if (!state.taskNotifyOpen) return;

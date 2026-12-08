@@ -1020,6 +1020,189 @@ body:has(#app-section:not(.hidden)) .shell {
   margin-bottom: 0.75rem;
 }
 
+.roster-month-controls {
+  align-items: end;
+}
+
+.roster-month-nav {
+  display: flex;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  align-self: end;
+}
+
+.roster-month-nav .btn {
+  min-width: 2.4rem;
+  padding-inline: 0.55rem;
+}
+
+.month-glance-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-bottom: 0.45rem;
+}
+
+.month-glance-meta strong {
+  font-size: 0.92rem;
+}
+
+.month-glance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.55rem;
+}
+
+.month-glance-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.7rem;
+  min-height: 1.55rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 7px;
+  border: 1px solid rgba(210, 180, 140, 0.28);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.month-glance-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(210, 180, 140, 0.28);
+  border-radius: 14px;
+  background: rgba(0, 21, 47, 0.55);
+  max-height: min(70dvh, 640px);
+}
+
+table.month-glance-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.68rem;
+}
+
+table.month-glance-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-width: 2.55rem;
+  padding: 0.4rem 0.25rem;
+  text-align: center;
+  background: #123b61;
+  color: #fff8dc;
+  border-bottom: 1px solid rgba(210, 180, 140, 0.28);
+  font-weight: 700;
+}
+
+table.month-glance-table thead th.sticky,
+table.month-glance-table tbody th.sticky {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  min-width: 3.6rem;
+  max-width: 3.8rem;
+  text-align: left;
+  padding: 0.35rem 0.45rem;
+  background: #0b2a47;
+  box-shadow: 2px 0 0 rgba(183, 205, 248, 0.35);
+}
+
+table.month-glance-table thead th.sticky {
+  z-index: 5;
+}
+
+table.month-glance-table tbody tr.is-today th.sticky,
+table.month-glance-table tbody tr.is-today td.month-glance-cell {
+  outline: 2px solid #3d8d7a;
+  outline-offset: -2px;
+}
+
+.month-glance-person-head {
+  min-width: 2.7rem;
+  max-width: 3.2rem;
+  vertical-align: bottom;
+}
+
+.month-glance-person-head.is-me {
+  background: #1a4d6e;
+}
+
+.month-glance-person-name {
+  display: block;
+  font-size: 0.66rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.month-glance-person-id {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.52rem;
+  opacity: 0.72;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.month-glance-date {
+  vertical-align: middle;
+}
+
+.month-glance-date strong {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.1;
+  color: #fff8dc;
+}
+
+.month-glance-date span {
+  display: block;
+  font-size: 0.56rem;
+  color: rgba(255, 250, 205, 0.65);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.month-glance-date.is-holiday strong {
+  color: #fbbf24;
+}
+
+table.month-glance-table td.month-glance-cell {
+  min-width: 2.55rem;
+  width: 2.55rem;
+  height: 2.25rem;
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
+  font-weight: 800;
+  font-size: 0.68rem;
+  letter-spacing: -0.02em;
+  border: 1px solid rgba(210, 180, 140, 0.14);
+  white-space: nowrap;
+}
+
+table.month-glance-table td.month-glance-cell.is-me-col {
+  box-shadow: inset 0 0 0 1px rgba(61, 141, 122, 0.45);
+}
+
+table.month-glance-table td.month-glance-empty {
+  color: rgba(255, 250, 205, 0.35);
+  font-weight: 500;
+}
+
+table.month-glance-table td.matrix-cell-editable {
+  cursor: pointer;
+}
+
 @media (max-width: 920px), (max-height: 520px) {
   .matrix-mobile-cards {
     display: flex;
@@ -1366,6 +1549,93 @@ html.role-employee .emp-apply-toggles { display: none; }
 .emp-more-details summary::-webkit-details-marker {
   display: none;
 }
+
+.day-task-card {
+  margin-top: 0.75rem;
+}
+
+.day-task-composer {
+  position: relative;
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.day-task-composer textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+}
+
+.day-task-mention-results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5.4rem;
+  z-index: 20;
+  display: grid;
+  gap: 0.2rem;
+  max-height: 220px;
+  overflow: auto;
+  padding: 0.35rem;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #0f172a;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.45);
+}
+
+.day-task-mention-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+}
+
+.day-task-mention-option:hover,
+.day-task-mention-option:focus-visible {
+  background: rgba(59, 130, 246, 0.18);
+  outline: none;
+}
+
+.day-task-selected-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  min-height: 1.4rem;
+}
+
+.day-task-scroll {
+  max-height: 280px;
+}
+
+.day-task-table td,
+.day-task-table th {
+  vertical-align: top;
+}
+
+.day-task-text {
+  white-space: pre-wrap;
+  line-height: 1.35;
+}
+
+.day-task-mention {
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+.day-task-assignees {
+  line-height: 1.35;
+}
+
 
 html.role-employee #schedule-block .schedule-card-stretch.schedule-grid {
   grid-template-columns: 1fr;
@@ -3457,56 +3727,102 @@ table.manpower-summary-table td.manpower-total-cell {
   text-align: center;
   background: linear-gradient(180deg, #0f172a, #1e293b);
   color: #f8fafc;
-  border-left: 1px solid rgba(148, 163, 184, 0.35);
-  min-width: 3.3rem;
+  border-color: rgba(148, 163, 184, 0.35);
+  min-width: 2.4rem;
 }
 
 table.manpower-summary-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  font-size: 0.68rem;
   color: #f8fafc;
   border-color: rgba(147, 197, 253, 0.4);
   text-shadow: 0 1px 0 rgba(15, 23, 42, 0.6);
+  background: linear-gradient(180deg, #1e3a5f, #0f172a);
+  min-width: 2.4rem;
+  padding: 0.35rem 0.2rem;
+  text-align: center;
 }
 
-table.manpower-summary-table thead th:nth-child(1) {
+table.manpower-summary-table thead th.sticky,
+table.manpower-summary-table tbody th.sticky {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  min-width: 3.4rem;
+  max-width: 3.6rem;
+  text-align: left;
+  padding: 0.45rem 0.55rem;
   background: linear-gradient(180deg, #0f766e, #134e4a);
+  box-shadow: 2px 0 0 rgba(147, 197, 253, 0.35);
 }
 
-table.manpower-summary-table thead th:last-child {
-  background: linear-gradient(180deg, #0f172a, #1e293b);
+table.manpower-summary-table thead th.sticky {
+  z-index: 4;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-a {
+table.manpower-summary-table thead th.manpower-th-date.is-today {
+  outline: 2px solid #3d8d7a;
+  outline-offset: -2px;
+}
+
+.manpower-th-day {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.1;
+  letter-spacing: 0;
+}
+
+.manpower-th-dow {
+  display: block;
+  margin-top: 0.08rem;
+  font-size: 0.55rem;
+  opacity: 0.8;
+  font-weight: 600;
+}
+
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-a {
   background: linear-gradient(180deg, #0f766e, #115e59);
   border-color: rgba(153, 246, 228, 0.78);
+  color: #ecfdf5;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-b {
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-b {
   background: linear-gradient(180deg, #7c3aed, #6d28d9);
   border-color: rgba(221, 214, 254, 0.78);
+  color: #f5f3ff;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-c {
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-c {
   background: linear-gradient(180deg, #ea580c, #c2410c);
   border-color: rgba(254, 215, 170, 0.82);
+  color: #fff7ed;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-g {
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-g {
   background: linear-gradient(180deg, #15803d, #166534);
   border-color: rgba(187, 247, 208, 0.84);
+  color: #f0fdf4;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-l {
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-l {
   background: linear-gradient(180deg, #dc2626, #b91c1c);
   border-color: rgba(254, 202, 202, 0.84);
+  color: #fef2f2;
 }
 
-table.manpower-summary-table thead th.manpower-th-shift.manpower-th-wo {
+table.manpower-summary-table tbody th.manpower-row-shift.manpower-th-wo {
   background: linear-gradient(180deg, #111827, #1f2937);
   border-color: rgba(252, 211, 77, 0.8);
   color: #fde68a;
+}
+
+table.manpower-summary-table tbody tr.manpower-total-row th.sticky {
+  background: linear-gradient(180deg, #0f172a, #1e293b);
+  color: #f8fafc;
 }
 
 table.manpower-summary-table tbody tr:nth-child(even) td.manpower-cell-empty {
@@ -4463,8 +4779,49 @@ a { color: var(--tan); }
   #schedule-block .roster-schedule-col > .row .btn { width: 100%; }
 
   .matrix-wrap-desktop { display: none !important; }
-  .matrix-mobile-cards { display: flex !important; gap: 0.65rem; }
+  .matrix-mobile-cards { display: flex !important; gap: 0.55rem; }
   .matrix-scroll-hint { display: none !important; }
+
+  .roster-month-controls {
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    gap: 0.55rem;
+  }
+
+  .roster-month-controls > div:nth-child(n + 3) {
+    display: none;
+  }
+
+  .roster-month-nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 2.4rem 1fr 2.4rem;
+  }
+
+  .roster-month-nav .btn { width: 100%; min-height: 44px; }
+
+  .month-glance-scroll {
+    max-height: min(72dvh, 620px);
+    border-radius: 15px;
+  }
+
+  table.month-glance-table td.month-glance-cell {
+    min-width: 2.7rem;
+    width: 2.7rem;
+    height: 2.45rem;
+    font-size: 0.72rem;
+  }
+
+  table.month-glance-table thead th.sticky,
+  table.month-glance-table tbody th.sticky {
+    min-width: 3.5rem;
+    max-width: 3.7rem;
+  }
+
+  .month-glance-person-head {
+    min-width: 2.7rem;
+    max-width: 3.1rem;
+  }
 
   .roster-person-card {
     padding: 0;
@@ -4495,9 +4852,11 @@ a { color: var(--tan); }
     border-radius: 13px;
   }
 
-  .manpower-summary-scroll table { min-width: 570px; }
-  table.manpower-summary-table td.manpower-cell { font-size: 0.76rem; }
-  table.manpower-summary-table thead th { font-size: 0.65rem; }
+  .manpower-summary-scroll table { min-width: 0; width: max-content; }
+  table.manpower-summary-table td.manpower-cell { font-size: 0.76rem; min-width: 2.35rem; }
+  table.manpower-summary-table thead th { font-size: 0.62rem; min-width: 2.35rem; }
+  table.manpower-summary-table thead th.sticky,
+  table.manpower-summary-table tbody th.sticky { min-width: 3.2rem; max-width: 3.4rem; }
 
   .assistant-fab {
     min-height: 46px;
