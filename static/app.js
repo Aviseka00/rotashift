@@ -322,7 +322,7 @@ async function loadDepartments() {
  *   has disabled that path — used when opening Register, never right before Submit, or the
  *   chosen role could be wiped and registration would succeed as employee.)
  */
-const FALLBACK_DEPT_NAMES = ["rota", "cholera", "malaria", "shigella"];
+const FALLBACK_DEPT_NAMES = ["rota"];
 
 function ensureRegisterDeptOptionsFromMeta() {
   const sel = $("reg-dept");

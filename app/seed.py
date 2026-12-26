@@ -10,7 +10,7 @@ from app.database import get_db
 from app.deps import hash_password
 
 
-DEFAULT_DEPARTMENTS = ["rota", "cholera", "malaria", "shigella"]
+DEFAULT_DEPARTMENTS = ["rota"]
 
 
 async def ensure_default_departments_exist(db) -> None:

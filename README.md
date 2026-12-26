@@ -122,7 +122,7 @@ Everyone needs [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 | Admin signup invite | `ADMIN-DEV-2026` |
 | MongoDB | Started automatically; data persists in a Docker volume |
 
-**First steps for testers:** use **Register**, pick a department name from the list (e.g. `rota`, `cholera`, `malaria`, `shigella`), register as **employee** with no invite code. For **manager** or **admin** self-signup, enter the invite codes above.
+**First steps for testers:** use **Register**, pick a department name from the list (e.g. `rota`), register as **employee** with no invite code. For **manager** or **admin** self-signup, enter the invite codes above.
 
 To pre-create admin logins on startup, copy `.env.example` to `.env`, set `ROTASHIFT_ADMIN_EMPLOYEE_ID` and `ROTASHIFT_ADMIN_PASSWORD`, then run Compose again (see comments in `.env.example`).
 

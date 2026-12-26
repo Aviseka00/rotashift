@@ -163,7 +163,7 @@ html.role-employee .emp-apply-btn { padding-inline: .35rem; font-size: .8rem; }
 .kanban-bulk-toolbar, .project-tracker-tools { background: #f8fafc; border-color: #dce3ec; }
 table th { background: #f1f5f9; color: #334155; font-size: .74rem; }
 table td { border-color: #dce3ec; }
-table.matrix.roster-matrix tbody td.sticky { background: #f1f5f9; box-shadow: 2px 0 #c5d0df; }
+table.matrix.roster-matrix tbody td.sticky { background: #f1f5f9; color: #172b45; box-shadow: 2px 0 #c5d0df; }
 table.matrix.roster-matrix thead th.sticky { background: #eaf1ff; color: #1d4ed8; box-shadow: 2px 0 #b7cdf8; }
 .password-card, .meet-card, .roster-request-card, .assistant-drawer { background: #ffffff; border-color: #c5d0df; color: #172b45; }
 .assistant-head, .assistant-form { background: #ffffff; border-color: #dce3ec; }
