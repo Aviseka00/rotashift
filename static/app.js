@@ -5114,68 +5114,400 @@ function splitRow(line) {
   return cells.map((c) => c.trim());
 }
 
-// Grid paste (Excel/Sheets): a date-header row + one row per employee.
+const MONTH_NAME = {
+  january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3, april: 4, apr: 4,
+  may: 5, june: 6, jun: 6, july: 7, jul: 7, august: 8, aug: 8,
+  september: 9, sep: 9, sept: 9, october: 10, oct: 10, november: 11, nov: 11,
+  december: 12, dec: 12,
+};
+const WEEKDAY_INDEX = {
+  sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2,
+  wed: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4,
+  fri: 5, friday: 5, sat: 6, saturday: 6,
+};
+
+function parseDayNumber(raw) {
+  const s = String(raw || "").trim();
+  if (!/^\d{1,2}$/.test(s)) return null;
+  const day = +s;
+  return day >= 1 && day <= 31 ? day : null;
+}
+
+function parseWeekdayName(raw) {
+  const key = String(raw || "").trim().toLowerCase().replace(/\.$/, "");
+  if (!key) return null;
+  if (Object.prototype.hasOwnProperty.call(WEEKDAY_INDEX, key)) return WEEKDAY_INDEX[key];
+  return Object.prototype.hasOwnProperty.call(WEEKDAY_INDEX, key.slice(0, 3))
+    ? WEEKDAY_INDEX[key.slice(0, 3)]
+    : null;
+}
+
+function parseMonthYearText(raw, fallbackYear) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const iso = s.match(/\b(\d{4})-(\d{1,2})\b/);
+  if (iso) {
+    const month = +iso[2];
+    if (month >= 1 && month <= 12) return { year: +iso[1], month };
+  }
+  const named = s.match(
+    /\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)\b\.?(?:[\s,/-]+(\d{2,4}))?/i
+  );
+  if (!named) return null;
+  const month = MONTH_NAME[named[1].toLowerCase()];
+  if (!month) return null;
+  let year = named[2] ? +named[2] : fallbackYear;
+  if (named[2] && String(named[2]).length === 2) year += 2000;
+  return { year, month };
+}
+
+function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+
+function isoFromParts(year, month, day) {
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function addMonths(year, month, delta) {
+  const idx = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(idx / 12), month: (idx % 12) + 1 };
+}
+
+function firstMonthDayCols(dayCols) {
+  const first = [];
+  let prev = 0;
+  for (const col of dayCols) {
+    if (prev && col.day < prev) break;
+    first.push(col);
+    prev = col.day;
+  }
+  return first;
+}
+
+function inferMonthFromWeekdays(year, dayCols, weekdayByCol) {
+  if (!dayCols.length) return null;
+  const matches = [];
+  for (let month = 1; month <= 12; month++) {
+    let ok = true;
+    for (const col of dayCols) {
+      const iso = isoFromParts(year, month, col.day);
+      if (!iso) {
+        ok = false;
+        break;
+      }
+      const expected = weekdayByCol[col.idx];
+      if (expected != null) {
+        const actual = new Date(year, month - 1, col.day).getDay();
+        if (actual !== expected) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (ok) matches.push(month);
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function validShiftCodes() {
+  return new Set(Object.keys(state.shiftLegend || {}).map((c) => c.toUpperCase()));
+}
+
+function collectGridAssignments(rows, headerIdx, dateCols, idCol, errors) {
+  const validCodes = validShiftCodes();
+  const assignments = [];
+  rows.forEach((cells, i) => {
+    if (i <= headerIdx) return;
+    const emp = ((idCol >= 0 ? cells[idCol] : "") || cells[cells.length - dateCols.length - 1] || "").trim();
+    if (!emp) return;
+    if (/^(employee|emp|name|id)\b/i.test(emp) || parseHeaderDate(emp, 2000) || parseDayNumber(emp) || parseWeekdayName(emp)) {
+      return;
+    }
+    dateCols.forEach((col, k) => {
+      const cell = cells[col.idx] != null ? cells[col.idx] : cells[cells.length - dateCols.length + k];
+      const code = String(cell || "").trim().toUpperCase();
+      if (!code) return;
+      if (validCodes.size && !validCodes.has(code)) {
+        errors.push(`Row ${i + 1} ${emp}: unknown code "${code}"`);
+        return;
+      }
+      assignments.push({ employee_id: emp, date: col.iso, shift_code: code });
+    });
+  });
+  return assignments;
+}
+
+function findEmployeeIdCol(headerCells, firstDateIdx) {
+  const named = headerCells.findIndex((c) => /employee|\bemp\b|\bid\b/i.test(c || ""));
+  if (named >= 0) return named;
+  return firstDateIdx > 0 ? firstDateIdx - 1 : 0;
+}
+
+function excelSerialToIso(serial) {
+  if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) return null;
+  const utc = Date.UTC(1899, 11, 30) + Math.round(serial) * 86400000;
+  const d = new Date(utc);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+function parseRosterHeaderCell(raw, fallbackYear) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  if (/^\d{5}$/.test(s)) {
+    const iso = excelSerialToIso(+s);
+    if (iso) return { type: "date", iso };
+  }
+  const iso = parseHeaderDate(s, fallbackYear);
+  if (iso) return { type: "date", iso };
+  let m = s.match(/^(\d{1,2})[\s\-/]+([A-Za-z]{3,})$/);
+  if (m && parseWeekdayName(m[2]) != null) {
+    const day = +m[1];
+    if (day >= 1 && day <= 31) return { type: "day", day, weekday: parseWeekdayName(m[2]) };
+  }
+  m = s.match(/^([A-Za-z]{3,})[\s\-/]+(\d{1,2})$/);
+  if (m && parseWeekdayName(m[1]) != null) {
+    const day = +m[2];
+    if (day >= 1 && day <= 31) return { type: "day", day, weekday: parseWeekdayName(m[1]) };
+  }
+  const day = parseDayNumber(s);
+  return day ? { type: "day", day } : null;
+}
+
+function isSequentialDayHeaders(days) {
+  if (days.length < 2) return false;
+  let steps = 0;
+  for (let i = 1; i < days.length; i++) {
+    if (days[i] === days[i - 1] + 1 || (days[i - 1] >= 28 && days[i] === 1)) steps += 1;
+  }
+  return steps >= Math.min(2, days.length - 1);
+}
+
+function isRosterHeaderRow(cells, nextCells, fallbackYear) {
+  const parsed = cells.map((c) => parseRosterHeaderCell(c, fallbackYear)).filter(Boolean);
+  if (parsed.length < 2) return false;
+  if (parsed.filter((p) => p.type === "date").length >= 2) return true;
+  const days = parsed.filter((p) => p.type === "day").map((p) => p.day);
+  if (days.length < 2) return false;
+  const hasIdHeader = cells.some((c) => /employee|\bname\b/i.test(c || ""));
+  const nextWeekdays = (nextCells || []).filter((c) => parseWeekdayName(c) != null).length >= 2;
+  const combinedWeekdays = parsed.filter((p) => p.weekday != null).length >= 2;
+  return hasIdHeader || nextWeekdays || combinedWeekdays || isSequentialDayHeaders(days);
+}
+
+function blockTitleYear(rows, headerIdx, fallbackYear) {
+  for (const cells of rows.slice(0, headerIdx)) {
+    const parsed = parseMonthYearText(cells.join(" "), fallbackYear);
+    if (parsed?.year) return parsed.year;
+  }
+  return fallbackYear;
+}
+
+function looksLikeEmployeeDataRow(cells) {
+  if (!cells || cells.length < 3) return false;
+  const idLike = cells.find((c) => c && !parseWeekdayName(c) && !parseDayNumber(c) && !parseHeaderDate(c, 2000));
+  if (!idLike || /^(employee|emp|name|id|shift|total)\b/i.test(idLike)) return false;
+  return cells.some((c) => /^(A|B|C|G|L|WO|CO)$/i.test(String(c || "").trim()));
+}
+
+// Classic grid: date headers such as 31-Aug, 01-Jan-2027, 01/01/2027 or 2027-01-01.
+function parseClassicDateGrid(rows, fallbackYear) {
+  const headerGuess = rows.findIndex((cells, i) => isRosterHeaderRow(cells, rows[i + 1], fallbackYear));
+  const year = blockTitleYear(rows, headerGuess < 0 ? 0 : headerGuess, fallbackYear);
+  let headerIdx = -1;
+  let dateCols = [];
+  rows.forEach((cells, i) => {
+    if (!isRosterHeaderRow(cells, rows[i + 1], year)) return;
+    const found = [];
+    cells.forEach((c, idx) => {
+      const parsed = parseRosterHeaderCell(c, year);
+      if (parsed?.type === "date") found.push({ idx, iso: parsed.iso });
+    });
+    if (found.length > dateCols.length) {
+      dateCols = found;
+      headerIdx = i;
+    }
+  });
+  if (headerIdx < 0 || dateCols.length < 2) return null;
+  const errors = [];
+  const idCol = findEmployeeIdCol(rows[headerIdx], dateCols[0].idx);
+  const assignments = collectGridAssignments(rows, headerIdx, dateCols, idCol, errors);
+  return { assignments, errors, detectedMonth: dateCols[0].iso.slice(0, 7) };
+}
+
+// Team Excel format: Name | Employee ID | 01 | 02 | … plus a weekday row,
+// optional title (Shift Rota — Jan 2027) and optional month banners.
+function parseDayNumberGrid(rows, fallbackYear) {
+  let headerIdx = -1;
+  let dayCols = [];
+  const headerGuess = rows.findIndex((cells, i) => isRosterHeaderRow(cells, rows[i + 1], fallbackYear));
+  const yearHint = blockTitleYear(rows, headerGuess < 0 ? 0 : headerGuess, fallbackYear);
+  rows.forEach((cells, i) => {
+    if (!isRosterHeaderRow(cells, rows[i + 1], yearHint)) return;
+    const found = [];
+    cells.forEach((c, idx) => {
+      const parsed = parseRosterHeaderCell(c, yearHint);
+      if (parsed?.type === "day") found.push({ idx, day: parsed.day, weekday: parsed.weekday });
+    });
+    if (found.length > dayCols.length) {
+      dayCols = found;
+      headerIdx = i;
+    }
+  });
+  if (headerIdx < 0 || dayCols.length < 2) return null;
+
+  const weekdayByCol = {};
+  const weekdayRow = rows[headerIdx + 1] || [];
+  let weekdayHits = 0;
+  weekdayRow.forEach((c, idx) => {
+    const wd = parseWeekdayName(c);
+    if (wd != null) {
+      weekdayByCol[idx] = wd;
+      weekdayHits += 1;
+    }
+  });
+  dayCols.forEach((col) => {
+    if (col.weekday != null && weekdayByCol[col.idx] == null) {
+      weekdayByCol[col.idx] = col.weekday;
+      weekdayHits += 1;
+    }
+  });
+  if (weekdayHits < 2) {
+    Object.keys(weekdayByCol).forEach((k) => delete weekdayByCol[k]);
+  }
+
+  const banners = [];
+  let titleMonth = null;
+  rows.slice(0, headerIdx).forEach((cells) => {
+    const joined = parseMonthYearText(cells.join(" "), yearHint);
+    if (joined && !titleMonth) titleMonth = joined;
+    cells.forEach((c, idx) => {
+      const parsed = parseMonthYearText(c, yearHint);
+      if (!parsed) return;
+      const hasYear = /\d{2,4}/.test(c);
+      const fullName = /\b(january|february|march|april|june|july|august|september|october|november|december)\b/i.test(c);
+      if (!hasYear && !fullName) return;
+      banners.push({ col: idx, year: parsed.year, month: parsed.month });
+      if (!titleMonth) titleMonth = parsed;
+    });
+  });
+
+  const fallbackMonth = bulkFallbackMonthNumber();
+  let year = titleMonth?.year || yearHint;
+  let month =
+    titleMonth?.month ||
+    inferMonthFromWeekdays(year, firstMonthDayCols(dayCols), weekdayByCol) ||
+    fallbackMonth;
+
+  const errors = [];
+  if (!month) {
+    errors.push("Day headers like 01, 02 need a month. Include a title such as Jan 2027, or set the month above.");
+    return { assignments: [], errors };
+  }
+
+  const dateCols = [];
+  let prevDay = 0;
+  dayCols.forEach((col) => {
+    const banner = [...banners].reverse().find((b) => b.col <= col.idx);
+    if (banner) {
+      year = banner.year;
+      month = banner.month;
+    } else if (prevDay && col.day < prevDay) {
+      const next = addMonths(year, month, 1);
+      year = next.year;
+      month = next.month;
+    }
+    const iso = isoFromParts(year, month, col.day);
+    if (!iso) {
+      errors.push(`No date for day ${pad2(col.day)} in ${year}-${pad2(month)}`);
+    } else {
+      dateCols.push({ idx: col.idx, iso });
+    }
+    prevDay = col.day;
+  });
+  if (dateCols.length < 2) {
+    return { assignments: [], errors: errors.length ? errors : ["Could not read day headers from the pasted roster."] };
+  }
+
+  const idCol = findEmployeeIdCol(rows[headerIdx], dayCols[0].idx);
+  const assignments = collectGridAssignments(rows, headerIdx, dateCols, idCol, errors);
+  return { assignments, errors, detectedMonth: dateCols[0].iso.slice(0, 7) };
+}
+
+function splitRosterBlocks(rows, fallbackYear) {
+  const headerIdxs = [];
+  rows.forEach((cells, i) => {
+    if (isRosterHeaderRow(cells, rows[i + 1], fallbackYear)) headerIdxs.push(i);
+  });
+  if (!headerIdxs.length) return [rows];
+  return headerIdxs.map((headerIdx, i) => {
+    let start = headerIdx;
+    const minStart = i === 0 ? 0 : headerIdxs[i - 1] + 1;
+    while (start > minStart && !looksLikeEmployeeDataRow(rows[start - 1])) start -= 1;
+    const end = i + 1 < headerIdxs.length ? headerIdxs[i + 1] : rows.length;
+    let blockEnd = end;
+    if (i + 1 < headerIdxs.length) {
+      let nextStart = headerIdxs[i + 1];
+      while (nextStart > headerIdx + 1 && !looksLikeEmployeeDataRow(rows[nextStart - 1])) nextStart -= 1;
+      blockEnd = nextStart;
+    }
+    return rows.slice(start, blockEnd);
+  });
+}
+
+function parseRosterBlock(rows, fallbackYear) {
+  return parseClassicDateGrid(rows, fallbackYear) || parseDayNumberGrid(rows, fallbackYear);
+}
+
+// Grid paste (Excel/Sheets): one or more month blocks, each with a date or day header.
 // Returns { assignments, errors } or null when the text is not a grid.
-//
-// Shift codes are aligned from the RIGHT edge of each data row: a data row is
-// [Name?, Employee ID, code_1 … code_N] so the N shift codes are always the last
-// N cells and the Employee ID is the cell just before them. This is immune to
-// whether the date header's leading empty cells survived copy/paste.
 function parseRosterGrid(raw, fallbackYear) {
   const rows = raw
     .split(/\r?\n/)
     .filter((l) => l.trim())
     .map(splitRow);
   if (!rows.length) return null;
-
-  // Header row = the row with the most date-parseable cells (needs >= 2 to be a grid).
-  let headerIdx = -1;
-  let dates = [];
-  rows.forEach((cells, i) => {
-    const found = [];
-    cells.forEach((c) => {
-      const iso = parseHeaderDate(c, fallbackYear);
-      if (iso) found.push(iso);
-    });
-    if (found.length > dates.length) {
-      dates = found;
-      headerIdx = i;
-    }
-  });
-  if (headerIdx < 0 || dates.length < 2) return null;
-  const N = dates.length;
-
-  const validCodes = new Set(
-    Object.keys(state.shiftLegend || {}).map((c) => c.toUpperCase())
-  );
+  const blocks = splitRosterBlocks(rows, fallbackYear);
   const assignments = [];
   const errors = [];
-  rows.forEach((cells, i) => {
-    if (i === headerIdx) return;
-    if (cells.length < N + 1) return; // need at least an Employee ID + N code cells
-    const codeCells = cells.slice(cells.length - N);
-    const emp = (cells[cells.length - N - 1] || "").trim();
-    if (!emp) return;
-    if (/^(employee|emp|name|id)\b/i.test(emp) || parseHeaderDate(emp, fallbackYear)) return;
-    codeCells.forEach((cell, k) => {
-      const code = (cell || "").trim().toUpperCase();
-      if (!code) return;
-      if (validCodes.size && !validCodes.has(code)) {
-        errors.push(`Row ${i + 1} ${emp}: unknown code "${code}"`);
-        return;
-      }
-      assignments.push({ employee_id: emp, date: dates[k], shift_code: code });
-    });
+  let detectedMonth = "";
+  let parsedAny = false;
+  blocks.forEach((block) => {
+    const parsed = parseRosterBlock(block, fallbackYear);
+    if (!parsed) return;
+    parsedAny = true;
+    assignments.push(...parsed.assignments);
+    errors.push(...parsed.errors);
+    if (!detectedMonth && parsed.detectedMonth) detectedMonth = parsed.detectedMonth;
   });
-  return { assignments, errors };
+  if (!parsedAny) return parseRosterBlock(rows, fallbackYear);
+  return { assignments, errors, detectedMonth };
+}
+
+function looksLikeRosterGrid(raw) {
+  return raw.includes("\t") || raw.split(/\r?\n/).some((line) => splitRow(line).length >= 4);
 }
 
 // Shared by the live preview and the submit handler: try the grid parser first,
 // fall back to one-assignment-per-line CSV (EMPLOYEE_ID,YYYY-MM-DD,CODE).
 function parseBulkInput(raw, fallbackYear) {
   const grid = parseRosterGrid(raw, fallbackYear);
-  if (grid && grid.assignments.length) {
-    return { assignments: grid.assignments, errs: grid.errors.slice(), mode: "grid" };
+  if (grid) {
+    return {
+      assignments: grid.assignments,
+      errs: grid.errors.slice(),
+      mode: "grid",
+      detectedMonth: grid.detectedMonth || "",
+    };
+  }
+  if (looksLikeRosterGrid(raw)) {
+    return {
+      assignments: [],
+      errs: ["Paste the Excel roster grid with Name, Employee ID, and date or day columns (01-Jan, 01/01/2027, or 01, 02, …)."],
+      mode: "grid",
+    };
   }
   const assignments = [];
   const errs = [];
@@ -5195,9 +5527,21 @@ function parseBulkInput(raw, fallbackYear) {
   return { assignments, errs, mode: "csv" };
 }
 
+function bulkFallbackMonthValue() {
+  const monthVal = $("bulk-month") && $("bulk-month").value;
+  if (monthVal && /^\d{4}-\d{2}$/.test(monthVal)) return monthVal;
+  const tableMonth = $("table-month") && $("table-month").value;
+  if (tableMonth && /^\d{4}-\d{2}$/.test(tableMonth)) return tableMonth;
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+}
+
 function bulkFallbackYear() {
-  const yearVal = parseInt($("bulk-year") && $("bulk-year").value, 10);
-  return Number.isFinite(yearVal) ? yearVal : new Date().getFullYear();
+  return parseInt(bulkFallbackMonthValue().slice(0, 4), 10);
+}
+
+function bulkFallbackMonthNumber() {
+  return parseInt(bulkFallbackMonthValue().slice(5, 7), 10);
 }
 
 // Employee IDs currently loaded into the team picker (populated by
@@ -5228,7 +5572,10 @@ function renderBulkPreview() {
     return;
   }
 
-  const { assignments, errs, mode } = parseBulkInput(raw, bulkFallbackYear());
+  const { assignments, errs, mode, detectedMonth } = parseBulkInput(raw, bulkFallbackYear());
+  if (detectedMonth && $("bulk-month") && $("bulk-month").value !== detectedMonth) {
+    $("bulk-month").value = detectedMonth;
+  }
 
   if (!assignments.length) {
     box.className = "bulk-preview bulk-preview--error";
@@ -5250,7 +5597,12 @@ function renderBulkPreview() {
     `<strong>${assignments.length}</strong> shift code${assignments.length === 1 ? "" : "s"} for ` +
       `<strong>${empIds.length}</strong> employee${empIds.length === 1 ? "" : "s"}, ` +
       `<strong>${dates.length}</strong> date${dates.length === 1 ? "" : "s"} ` +
-      `(${escapeHtml(dates[0])} → ${escapeHtml(dates[dates.length - 1])}). ` +
+      `(${escapeHtml(dates[0])} → ${escapeHtml(dates[dates.length - 1])})` +
+      `${
+        new Set(dates.map((d) => d.slice(0, 7))).size > 1
+          ? `, <strong>${new Set(dates.map((d) => d.slice(0, 7))).size}</strong> months`
+          : ""
+      }. ` +
       `Parsed as ${mode === "grid" ? "a roster grid" : "CSV lines"}.`,
   ];
 
@@ -5361,12 +5713,12 @@ $("bulk-submit").addEventListener("click", async () => {
 if ($("bulk-lines")) {
   $("bulk-lines").addEventListener("input", scheduleBulkPreview);
 }
-if ($("bulk-year")) {
-  $("bulk-year").addEventListener("input", scheduleBulkPreview);
+if ($("bulk-month")) {
+  $("bulk-month").addEventListener("input", scheduleBulkPreview);
 }
 
-if ($("bulk-year") && !$("bulk-year").value) {
-  $("bulk-year").value = String(new Date().getFullYear());
+if ($("bulk-month") && !$("bulk-month").value) {
+  $("bulk-month").value = bulkFallbackMonthValue();
 }
 
 /* Admin — create user */

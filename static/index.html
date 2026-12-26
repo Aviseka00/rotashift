@@ -19,8 +19,8 @@
     <title>RotaShift</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/styles.css?v=107" />
-    <link rel="stylesheet" href="/static/workspace.css?v=107" />
+    <link rel="stylesheet" href="/static/styles.css?v=109" />
+    <link rel="stylesheet" href="/static/workspace.css?v=109" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to workspace</a>
@@ -1038,15 +1038,15 @@ Amruta Mishra	80100331</pre>
 
             <h3 style="font-size: 1rem">Bulk paste roster</h3>
             <p class="hint">
-              Paste a roster grid straight from Excel/Sheets — a date header row plus one
-              row per person (<code>Name</code>, <code>Employee ID</code>, then a code per day).
-              A second header row of weekday names (Mon, Tue, …) sitting above the codes — exactly
-              how Excel shows it above a date range — is fine too; it's detected and ignored
-              automatically, so you can paste the whole block including both header rows as-is.
+              Paste the Excel roster as-is: optional title such as <code>Shift Rota — Jan 2027</code>,
+              then <code>Name</code>, <code>Employee ID</code>, and either day numbers <code>01</code>…<code>31</code>
+              or full dates such as <code>01-Jan</code>, <code>01/01/2027</code>, or <code>2027-01-01</code>.
+              One paste can include several months, either side by side (Q1) or stacked one month after another.
             </p>
-            <pre class="bulk-example">Name	Employee ID	31-Aug	01-Sep	02-Sep	03-Sep
-		Mon	Tue	Wed	Thu
-Aviseka Acharya	80100173	G	G	G	WO</pre>
+            <pre class="bulk-example">Shift Rota — Jan 2027
+Name	Employee ID	01	02	03	04
+		Fri	Sat	Sun	Mon
+Dr Aviseka	80100173	G	G	WO	G</pre>
             <p class="hint">
               Codes: A, B, C, G, L, WO (see legend). Also still accepts one line each as
               <code>EMPLOYEE_ID,YYYY-MM-DD,CODE</code>.
@@ -1059,8 +1059,8 @@ Aviseka Acharya	80100173	G	G	G	WO</pre>
             </div>
             <div class="row">
               <div style="flex: 0 0 auto">
-                <label for="bulk-year">Year (for dates like 07-Jul)</label>
-                <input id="bulk-year" type="number" min="2000" max="2100" step="1" style="width: 8rem" />
+                <label for="bulk-month">Month (used when headers are day numbers like 01, 02)</label>
+                <input id="bulk-month" type="month" />
               </div>
             </div>
             <label class="hint" style="display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0">
@@ -1274,7 +1274,7 @@ Aviseka Acharya	80100173	G	G	G	WO</pre>
       <p class="assistant-privacy">Teammate shifts search everyone in RotaShift. Other questions race Groq and Gemini.</p>
     </aside>
 
-    <script src="/static/app.js?v=107"></script>
+    <script src="/static/app.js?v=109"></script>
     <script>
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
