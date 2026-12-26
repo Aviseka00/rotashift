@@ -15,12 +15,12 @@
         if (meta) meta.setAttribute("content", "#f5f7fb");
       })();
     </script>
-    <meta name="description" content="RotaShift — department calendars, shifts, leave and approvals." />
+    <meta name="description" content="RotaShift — department shifts, leave and approvals." />
     <title>RotaShift</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/styles.css?v=109" />
-    <link rel="stylesheet" href="/static/workspace.css?v=109" />
+    <link rel="stylesheet" href="/static/styles.css?v=110" />
+    <link rel="stylesheet" href="/static/workspace.css?v=110" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to workspace</a>
@@ -593,7 +593,7 @@ Amruta Mishra	80100331</pre>
               <p class="hint" id="admin-pending-summary">—</p>
               <div class="row admin-dash-shortcuts">
                 <button type="button" class="btn secondary" id="admin-go-today">Today home</button>
-                <button type="button" class="btn secondary" id="admin-go-schedule">Schedule &amp; calendar</button>
+                <button type="button" class="btn secondary" id="admin-go-schedule">Schedule</button>
                 <button type="button" class="btn secondary" id="admin-go-people">People &amp; roles</button>
                 <button type="button" class="btn secondary" id="admin-go-approvals">Approvals queue</button>
                 <button type="button" class="btn secondary" id="admin-go-compoff">Comp-off bank</button>
@@ -627,7 +627,7 @@ Amruta Mishra	80100331</pre>
 
         <div class="legend legend-after-dash" id="shift-legend"></div>
 
-        <!-- Moved between dashboards: calendar + table -->
+        <!-- Moved between dashboards: schedule table -->
         <div id="schedule-block">
           <section id="autoroster-card" class="card autoroster-card hidden" aria-labelledby="autoroster-title">
             <header class="autoroster-head">
@@ -690,7 +690,7 @@ Amruta Mishra	80100331</pre>
 
             <details class="autoroster-extra" id="ar-holidays-panel">
               <summary>Holidays on the roster</summary>
-              <p class="hint">Shown as notes on the roster table and calendar. National holidays repeat every year; add festivals for each year.</p>
+              <p class="hint">Shown as notes on the roster table. National holidays repeat every year; add festivals for each year.</p>
               <div class="row">
                 <div>
                   <label for="hol-date">Date</label>
@@ -719,18 +719,6 @@ Amruta Mishra	80100331</pre>
               <h2>Day-wise manpower summary</h2>
               <p class="hint">Shift codes down the side, dates across the top for the selected month: A, B, C, G, L, WO and total.</p>
               <div id="manpower-summary"></div>
-
-              <div id="admin-calendar-view" class="hidden">
-                <h2 style="margin-top: 1rem">Department calendar</h2>
-                <div id="admin-cal-ctl" class="row hidden">
-                  <div>
-                    <label for="cal-dept">Department</label>
-                    <select id="cal-dept"></select>
-                  </div>
-                </div>
-                <p class="hint" id="cal-scope-hint">Choose a department to load its shared calendar.</p>
-                <div id="calendar"></div>
-              </div>
             </div>
             <div class="roster-schedule-col">
               <aside id="emp-co-own" class="emp-co-own hidden" aria-label="Your generated comp-off">
@@ -1274,7 +1262,7 @@ Dr Aviseka	80100173	G	G	WO	G</pre>
       <p class="assistant-privacy">Teammate shifts search everyone in RotaShift. Other questions race Groq and Gemini.</p>
     </aside>
 
-    <script src="/static/app.js?v=109"></script>
+    <script src="/static/app.js?v=110"></script>
     <script>
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(() => {});

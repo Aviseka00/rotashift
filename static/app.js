@@ -1,12 +1,9 @@
-/* global FullCalendar */
-
 const IS_PROJECT_WORKSPACE = new URLSearchParams(window.location.search).get("view") === "work";
 if (IS_PROJECT_WORKSPACE) document.documentElement.classList.add("project-workspace-view");
 
 const state = {
   token: localStorage.getItem("rs_token"),
   user: null,
-  calendar: null,
   departments: [],
   shiftLegend: {},
   adminShortcutsWired: false,
@@ -154,10 +151,6 @@ function logout() {
   closeCompOffTrace();
   show($("emp-co-chip"), false);
   $("user-slot").textContent = "";
-  if (state.calendar) {
-    state.calendar.destroy();
-    state.calendar = null;
-  }
   state.adminShortcutsWired = false;
 }
 
@@ -273,7 +266,6 @@ async function loadDepartments() {
   state.departments = data.departments || [];
   const selects = [
     "reg-dept",
-    "cal-dept",
     "table-dept",
     "bulk-dept",
     "mgr-roster-dept",
@@ -452,91 +444,6 @@ function updateDashboardBanner() {
         ? "Schedule shows everyone in your department for the full month. Tap your own day to request leave, a swap, or comp-off — same as any team member."
         : "Schedule shows the full-month department roster. Use Manage shifts to assign codes; Approvals stay one tap away.";
   show(banner, role !== "employee");
-}
-
-let calendarAssetsPromise = null;
-
-function ensureCalendarAssets() {
-  if (typeof FullCalendar !== "undefined" && FullCalendar.Calendar) return Promise.resolve();
-  if (calendarAssetsPromise) return calendarAssetsPromise;
-  calendarAssetsPromise = new Promise((resolve, reject) => {
-    if (!document.querySelector('link[data-fullcalendar="true"]')) {
-      const css = document.createElement("link");
-      css.rel = "stylesheet";
-      css.href = "https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css";
-      css.dataset.fullcalendar = "true";
-      document.head.appendChild(css);
-    }
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js";
-    script.async = true;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Calendar resources could not be loaded."));
-    document.head.appendChild(script);
-  });
-  return calendarAssetsPromise;
-}
-
-async function initCalendar() {
-  const el = $("calendar");
-  if (!el) return;
-  try {
-    await ensureCalendarAssets();
-  } catch (error) {
-    el.innerHTML = `<p class="error">${escapeHtml(error.message)} You can still use the schedule table.</p>`;
-    state.calendar = null;
-    return;
-  }
-  if (typeof FullCalendar === "undefined" || !FullCalendar.Calendar) {
-    el.innerHTML =
-      '<p class="error">The calendar could not load (FullCalendar blocked or offline). Allow <strong>cdn.jsdelivr.net</strong> in your browser or network, then refresh. You can still use the table and other tabs.</p>';
-    state.calendar = null;
-    return;
-  }
-  if (state.calendar) {
-    state.calendar.destroy();
-  }
-  state.calendar = new FullCalendar.Calendar(el, {
-    initialView: "dayGridMonth",
-    height: "auto",
-    headerToolbar: {
-      left: "prev,next today",
-      center: "title",
-      right: "dayGridMonth,timeGridWeek,listWeek",
-    },
-    events(info, successCallback, failureCallback) {
-      (async () => {
-        try {
-          const params = new URLSearchParams({
-            start: info.startStr.slice(0, 10),
-            end: info.endStr.slice(0, 10),
-          });
-          if (state.user.role === "admin") {
-            const sel = $("cal-dept").value;
-            if (!sel) {
-              successCallback([]);
-              return;
-            }
-            params.set("department_id", sel);
-          }
-          const data = await api(`/api/shifts/calendar?${params}`);
-          successCallback(data.events || []);
-        } catch (e) {
-          failureCallback(e);
-        }
-      })();
-    },
-    eventDidMount(info) {
-      const k = info.event.extendedProps.kind;
-      if (k === "leave") {
-        info.el.style.opacity = "0.35";
-      }
-      if (k === "holiday") {
-        info.el.title = (info.event.extendedProps.names || []).join(" · ");
-      }
-    },
-  });
-  state.calendar.render();
 }
 
 function isoLocalDate(d = new Date()) {
@@ -1029,7 +936,6 @@ async function saveMatrixCellShift(td, shiftCode) {
     }
     await api("/api/shifts/bulk", { method: "POST", body: JSON.stringify(payload) });
   }
-  if (state.calendar) state.calendar.refetchEvents();
   await refreshTable();
 }
 
@@ -2111,7 +2017,6 @@ async function bulkApproveSelectedRequests() {
       message.classList.toggle("error", Boolean(result.failed));
     }
     await refreshManagerQueues();
-    if (state.calendar) state.calendar.refetchEvents();
     await Promise.all([
       refreshTable(),
       refreshTodayHome().catch(() => {}),
@@ -2148,7 +2053,6 @@ async function decideLeave(id, status) {
     body: JSON.stringify({ status }),
   });
   await refreshManagerQueues();
-  if (state.calendar) state.calendar.refetchEvents();
   await refreshTable();
   await refreshTodayHome().catch(() => {});
   if (state.user.role === "admin") await refreshAdminRequestLog();
@@ -2166,7 +2070,6 @@ async function decideChange(id, status) {
     body: JSON.stringify({ status }),
   });
   await refreshManagerQueues();
-  if (state.calendar) state.calendar.refetchEvents();
   await refreshTable();
   await refreshTodayHome().catch(() => {});
   if (state.user.role === "admin") await refreshAdminRequestLog();
@@ -2184,7 +2087,6 @@ async function decideCompOff(id, status) {
     body: JSON.stringify({ status }),
   });
   await refreshManagerQueues();
-  if (state.calendar) state.calendar.refetchEvents();
   await refreshTable();
   await refreshCompOffBalance().catch(() => {});
   await refreshTodayHome().catch(() => {});
@@ -4408,10 +4310,6 @@ function activateDashTab(dashId, tabId) {
   if (tabId === "schedule") {
     if ($("table-start")?.value && $("table-end")?.value) refreshTable().catch(() => {});
     refreshCompOffBalance().catch(() => {});
-    if (state.user?.role === "admin") {
-      if (!state.calendar) initCalendar().catch(() => {});
-      else requestAnimationFrame(() => requestAnimationFrame(() => state.calendar.updateSize()));
-    }
   }
   if ((dashId === "employee" || dashId === "manager") && tabId === "requests") {
     refreshEmployeeRequestLog();
@@ -4469,8 +4367,6 @@ function applyRoleVisibility() {
   show($("dash-manager"), role === "manager");
   show($("dash-admin"), role === "admin");
   show($("admin-dash-overview"), role === "admin");
-  show($("admin-calendar-view"), role === "admin");
-  show($("admin-cal-ctl"), role === "admin");
   show($("admin-table-ctl"), role === "admin");
   show($("bulk-dept-row"), role === "admin");
   show($("mgr-admin-dept-row"), role === "admin");
@@ -4493,13 +4389,6 @@ function applyRoleVisibility() {
   updateTasksBoardUiForRole();
   updateInfoValleyUiForRole();
 
-  const calHint = $("cal-scope-hint");
-  if (calHint) {
-    calHint.textContent =
-      role === "admin"
-        ? "Choose a department to load its shared calendar."
-        : "You see everyone in your department — shifts and approved leave.";
-  }
   const apprHint = $("approvals-scope-hint");
   if (apprHint) {
     apprHint.textContent =
@@ -4575,13 +4464,6 @@ async function bootAuthenticated() {
   mountInfoValleyModule(state.user.role);
 
   if (state.user.role === "admin") {
-    const pick = $("cal-dept");
-    if (pick) {
-      pick.onchange = () => {
-        state.calendar?.refetchEvents();
-      };
-      if (!pick.value && state.departments[0]) pick.value = state.departments[0].id;
-    }
     const tableDept = $("table-dept");
     if (tableDept) {
       tableDept.onchange = () => {
@@ -5047,7 +4929,6 @@ $("mgr-assign-submit").addEventListener("click", async () => {
       body: JSON.stringify(payload),
     });
     $("mgr-assign-msg").textContent = `Saved. (${res.upserted || 0} assignment(s))`;
-    if (state.calendar) state.calendar.refetchEvents();
     await refreshTable();
   } catch (e) {
     $("mgr-assign-msg").textContent = e.message;
@@ -5706,7 +5587,6 @@ $("bulk-submit").addEventListener("click", async () => {
     $("bulk-lines").value = "";
     renderBulkPreview();
   }
-  if (state.calendar) state.calendar.refetchEvents();
   await refreshTable();
 });
 
@@ -6575,7 +6455,7 @@ document.addEventListener("keydown", (event) => {
 
 function assistantDepartmentId() {
   if (state.user?.role !== "admin") return null;
-  return $("cal-dept")?.value || $("table-dept")?.value || $("tasks-admin-dept")?.value || state.departments[0]?.id || null;
+  return $("table-dept")?.value || $("tasks-admin-dept")?.value || state.departments[0]?.id || null;
 }
 
 function setAssistantOpen(open) {
@@ -6924,7 +6804,6 @@ async function runAutoRoster(dryRun) {
       if ($("table-start")) $("table-start").value = `${month}-01`;
       if ($("table-end")) $("table-end").value = `${month}-${String(last).padStart(2, "0")}`;
       await refreshTable().catch(() => {});
-      state.calendar?.refetchEvents();
       await refreshAutoRosterStatus().catch(() => {});
     }
   } catch (e) {
@@ -7057,7 +6936,6 @@ async function refreshHolidayList() {
       await api(`/api/holidays/${h.id}`, { method: "DELETE" });
       await refreshHolidayList();
       refreshTable().catch(() => {});
-      state.calendar?.refetchEvents();
     });
     row.appendChild(del);
     root.appendChild(row);
@@ -7081,7 +6959,6 @@ async function addHoliday() {
     $("hol-name").value = "";
     await refreshHolidayList();
     refreshTable().catch(() => {});
-    state.calendar?.refetchEvents();
   } catch (e) {
     if (msg) msg.textContent = e.message || String(e);
   }

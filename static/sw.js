@@ -1,9 +1,9 @@
-const CACHE = "rotashift-v109";
+const CACHE = "rotashift-v110";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      cache.addAll(["/app", "/static/index.html", "/static/styles.css?v=109", "/static/workspace.css?v=109", "/static/app.js?v=109", "/manifest.json"]),
+      cache.addAll(["/app", "/static/index.html", "/static/styles.css?v=110", "/static/workspace.css?v=110", "/static/app.js?v=110", "/manifest.json"]),
     ),
   );
   self.skipWaiting();
